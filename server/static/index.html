@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17">
+<title>AKKAIYN AI</title>
+<link rel="icon" href="/icon.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<style>
+:root{--bg:#0b0f17;--panel:#121826;--line:#222b3d;--text:#e8edf6;--muted:#8a96ab;--accent:#9cc4ff;--gold:#f2b84b;--ok:#4cc38a;--bad:#ef6b6b;--r:14px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+.hidden{display:none!important}
+#login{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:28px;width:100%;max-width:380px}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.brand img{width:44px;height:44px}
+.brand b{font-size:20px;letter-spacing:.06em}
+.brand small{display:block;color:var(--muted);font-size:13px;letter-spacing:0}
+input[type=password],textarea{width:100%;background:#0d1320;border:1px solid var(--line);border-radius:12px;color:var(--text);padding:12px 14px;font:inherit;outline:none}
+input:focus,textarea:focus{border-color:var(--accent)}
+.btn{background:var(--accent);color:#08111f;border:0;border-radius:12px;padding:11px 16px;font-weight:600}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+.btn.bad{background:var(--bad);color:#fff}
+#loginErr{color:var(--bad);min-height:22px;font-size:14px;margin-top:8px}
+#app{display:flex;flex-direction:column;height:100%;max-width:880px;margin:0 auto}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);padding-top:max(10px,env(safe-area-inset-top))}
+header img{width:30px;height:30px}
+header .t{font-weight:700;letter-spacing:.06em}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:3px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--bad);flex:none}
+.dot.on{background:var(--ok)}
+.sp{flex:1}
+.icon{background:none;border:1px solid var(--line);border-radius:10px;padding:6px 9px;font-size:13px;color:var(--muted)}
+#feed{flex:1;overflow-y:auto;padding:16px 14px 8px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:88%;padding:10px 14px;border-radius:var(--r);word-wrap:break-word;overflow-wrap:anywhere}
+.user{align-self:flex-end;background:#1f3150;border-bottom-right-radius:4px}
+.bot{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:4px}
+.note{align-self:flex-start;color:var(--muted);font-size:14px;padding:0 4px}
+.err{align-self:stretch;background:#2a1418;border:1px solid #5a2630;color:#ffb3b3;padding:10px 14px;border-radius:12px;font-size:14px}
+.sys{align-self:center;color:var(--muted);font-size:12.5px}
+.step{align-self:flex-start;font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:flex-start;max-width:92%;padding:0 4px}
+.step .s{flex:none;width:16px;text-align:center}
+.step.run .s{color:var(--accent)}.step.done .s{color:var(--ok)}.step.error .s{color:var(--bad)}
+.step code{color:var(--text);background:none;padding:0}
+.step details summary{cursor:pointer;list-style:none}
+.step details pre{white-space:pre-wrap;margin:6px 0 0;font-size:12px;background:#0d1320;padding:8px;border-radius:8px;max-height:220px;overflow:auto}
+.confirm{align-self:stretch;background:#1c1a10;border:1px solid #5a4a1c;border-radius:var(--r);padding:12px 14px}
+.confirm .q{font-weight:600;color:var(--gold);margin-bottom:6px}
+.confirm pre{white-space:pre-wrap;margin:0 0 10px;font:13px/1.45 ui-monospace,Consolas,monospace}
+.confirm .row{display:flex;gap:8px;flex-wrap:wrap}
+.confirm .res{color:var(--muted);font-size:13px}
+.shot{align-self:flex-start;max-width:70%;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}
+.bot pre{background:#0d1320;padding:10px;border-radius:8px;overflow:auto;font-size:13px}
+.bot code{background:#0d1320;padding:1px 5px;border-radius:5px;font-size:13px}
+.bot a{color:var(--accent)}
+.bot p{margin:0 0 8px}.bot p:last-child{margin:0}
+.empty{margin:auto;text-align:center;color:var(--muted);max-width:420px;padding:20px}
+.empty img{width:64px;opacity:.9}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:7px 12px;font-size:13.5px}
+footer{padding:8px 12px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+#docs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+#docs span{font-size:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:2px 8px;color:var(--muted)}
+.bar{display:flex;gap:8px;align-items:flex-end}
+textarea{resize:none;max-height:160px;min-height:46px}
+#send{min-width:48px;height:46px}
+#attach{height:46px;width:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-size:18px}
+.opts{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:12.5px;color:var(--muted)}
+#model{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%}
+.opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
+#viewer{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:9;padding:10px}
+#viewer img{max-width:100%;max-height:100%}
+</style>
+</head>
+<body>
+<div id="login">
+  <div class="card">
+    <div class="brand"><img src="/icon.svg" alt=""><div><b>AKKAIYN AI</b><small>Онлайн-панель</small></div></div>
+    <p style="color:var(--muted);margin:0 0 14px;font-size:14px">Введи ключ доступа: значение AKKAIYN_TOKEN из настроек сервера на Render.</p>
+    <input id="tok" type="password" placeholder="Ключ доступа" autocomplete="current-password">
+    <div id="loginErr"></div>
+    <button class="btn" id="go" style="width:100%">Войти</button>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <img src="/icon.svg" alt=""><span class="t">AKKAIYN</span>
+    <span class="sp"></span>
+    <span class="pill" id="pc"><span class="dot" id="pcdot"></span><span id="pctext">ПК не подключён</span></span>
+    <button class="icon" id="menuBtn" title="Новый разговор">Новый</button>
+  </header>
+  <div id="feed"></div>
+  <footer>
+    <div id="docs"></div>
+    <div class="bar">
+      <button id="attach" title="Загрузить PDF или DOCX">📎</button>
+      <input id="file" type="file" accept=".pdf,.docx,.txt,.md,.csv,.json" class="hidden" multiple>
+      <textarea id="input" rows="1" placeholder="Напиши задачу…"></textarea>
+      <button class="btn" id="send">➤</button>
+    </div>
+    <div class="opts">
+      <label><input type="checkbox" id="auto"> Разрешать действия без вопросов</label>
+      <span class="sp"></span><span id="model"></span>
+    </div>
+  </footer>
+</div>
+<div id="viewer" class="hidden"><img alt=""></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const feed = $('#feed');
+let ws = null, token = '', busy = false, retry = 0, steps = {}, confirms = {};
+
+const store = {
+  get(k){ try { return localStorage.getItem(k) } catch(e) { return null } },
+  set(k,v){ try { v===null ? localStorage.removeItem(k) : localStorage.setItem(k,v) } catch(e) {} }
+};
+
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) }
+function md(s){
+  const blocks = [];
+  s = esc(s).replace(/```[\w-]*\n?([\s\S]*?)```/g, (m, c) => { blocks.push('<pre>'+c+'</pre>'); return '\u0000'+(blocks.length-1)+'\u0000' });
+  s = s.replace(/`([^`]+)`/g, '<code>$1</code>')
+       .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+       .replace(/(https?:\/\/[^\s<)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  s = s.split(/\n{2,}/).map(p => '<p>'+p.replace(/\n/g,'<br>')+'</p>').join('');
+  return s.replace(/\u0000(\d+)\u0000/g, (m, i) => blocks[i]);
+}
+function scroll(){ feed.scrollTop = feed.scrollHeight }
+function clearEmpty(){ const e = feed.querySelector('.empty'); if (e) e.remove() }
+function add(cls, html){ clearEmpty(); const d = document.createElement('div'); d.className = cls; d.innerHTML = html; feed.appendChild(d); scroll(); return d }
+
+function showEmpty(){
+  feed.innerHTML = `<div class="empty"><img src="/icon.svg" alt=""><h3 style="margin:10px 0 6px">Привет! Я AKKAIYN.</h3>
+  <div>Могу работать с документами, искать в интернете и управлять твоим компьютером через агента.</div>
+  <div class="chips">
+   <button class="chip">Открой блокнот и напиши «Привет из облака»</button>
+   <button class="chip">Что сейчас на экране?</button>
+   <button class="chip">Какие файлы на рабочем столе?</button>
+   <button class="chip">Найди новости IT в Казахстане</button></div></div>`;
+  feed.querySelectorAll('.chip').forEach(b => b.onclick = () => { $('#input').value = b.textContent; send() });
+}
+
+const TOOL_RU = {system_info:'Сведения о ПК', screenshot:'Скриншот', list_windows:'Список окон', focus_window:'Переключение окна',
+  ui_elements:'Кнопки окна', click_element:'Нажатие', click:'Клик', type_text:'Ввод текста', hotkey:'Клавиши', scroll:'Прокрутка',
+  open:'Открытие', run_command:'Команда', list_dir:'Папка', read_file:'Чтение файла', write_file:'Запись файла',
+  list_documents:'Документы', read_document:'Чтение документа', search_documents:'Поиск в документах', web_search:'Поиск в интернете'};
+
+function handle(e, replay){
+  switch (e.type) {
+    case 'user': add('msg user', esc(e.text).replace(/\n/g,'<br>')); break;
+    case 'assistant': add('msg bot', md(e.text)); break;
+    case 'note': add('note', md(e.text)); break;
+    case 'error': add('err', esc(e.text)); break;
+    case 'doc': add('sys', '📄 Загружен ' + esc(e.name) + ' (' + e.pages + ' стр.)'); break;
+    case 'agent': add('sys', e.online ? '🟢 Компьютер ' + esc(e.host || '') + ' подключился' : '🔴 Компьютер отключился'); break;
+    case 'image_removed': break;
+    case 'image': {
+      clearEmpty();
+      const img = document.createElement('img'); img.className = 'shot'; img.src = 'data:image/jpeg;base64,' + e.data;
+      img.onclick = () => { $('#viewer img').src = img.src; $('#viewer').classList.remove('hidden') };
+      feed.appendChild(img); scroll(); break;
+    }
+    case 'step': {
+      const icon = {run:'…', done:'✓', error:'✕'}[e.state];
+      const name = TOOL_RU[e.tool] || e.tool;
+      let el = steps[e.id];
+      if (!el) el = steps[e.id] = add('step', '');
+      el.className = 'step ' + e.state;
+      if (e.state === 'run') el.innerHTML = `<span class="s">${icon}</span><span>${esc(name)}${e.text && e.text !== e.tool ? ': <code>' + esc(e.text.slice(0,140)) + '</code>' : ''}</span>`;
+      else el.innerHTML = `<span class="s">${icon}</span><details><summary>${esc(name)}</summary><pre>${esc(e.text)}</pre></details>`;
+      scroll(); break;
+    }
+    case 'confirm': {
+      const el = add('confirm', `<div class="q">Разрешить действие на компьютере?</div><pre>${esc(e.text)}</pre>
+        <div class="row"><button class="btn" data-ok="1">Разрешить</button><button class="btn ghost" data-ok="0">Отклонить</button>
+        <button class="btn ghost" data-all="1">Разрешать всё</button></div>`);
+      confirms[e.id] = el;
+      el.querySelectorAll('button').forEach(b => b.onclick = () => {
+        sendJ({type:'confirm_reply', id:e.id, ok: b.dataset.ok !== '0', always: !!b.dataset.all});
+      });
+      break;
+    }
+    case 'confirm_done': {
+      const el = confirms[e.id];
+      if (el) el.querySelector('.row').innerHTML = `<span class="res">${e.ok ? '✓ Разрешено' : '✕ Отклонено'}</span>`;
+      break;
+    }
+  }
+}
+
+function setStatus(s){
+  busy = s.busy;
+  const on = s.agent && s.agent.online;
+  $('#pcdot').classList.toggle('on', !!on);
+  $('#pctext').textContent = on ? (s.agent.host || 'ПК') + ' онлайн' : 'ПК не подключён';
+  $('#model').textContent = s.model ? s.model.split('/').pop() + (s.vision ? ' · видит экран' : '') : '';
+  $('#auto').checked = !!s.auto_approve;
+  $('#send').textContent = busy ? '■' : '➤';
+  $('#send').classList.toggle('bad', busy);
+  $('#docs').innerHTML = (s.docs || []).map(d => '<span>📄 ' + esc(d) + '</span>').join('');
+}
+
+function sendJ(o){ if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)) }
+
+function connect(){
+  const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+  ws = new WebSocket(proto + location.host + '/ws/panel');
+  ws.onopen = () => ws.send(JSON.stringify({type:'auth', token}));
+  ws.onmessage = ev => {
+    const e = JSON.parse(ev.data);
+    if (e.type === 'auth_failed') { store.set('akk_token', null); showLogin(e.text); ws.onclose = null; ws.close(); return }
+    if (e.type === 'auth_ok') { retry = 0; store.set('akk_token', token); $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); return }
+    if (e.type === 'replay') { feed.innerHTML = ''; steps = {}; confirms = {}; if (!e.events.length) showEmpty(); e.events.forEach(x => handle(x, true)); return }
+    if (e.type === 'reset') { steps = {}; confirms = {}; showEmpty(); return }
+    if (e.type === 'status') { setStatus(e); return }
+    handle(e, false);
+  };
+  ws.onclose = () => {
+    if ($('#app').classList.contains('hidden')) { showLogin('Сервер недоступен. Если он спал, подожди минуту и попробуй ещё раз.'); return }
+    $('#pctext').textContent = 'нет связи с сервером…'; $('#pcdot').classList.remove('on');
+    setTimeout(connect, Math.min(1000 * 2 ** retry++, 15000));
+  };
+}
+
+function showLogin(err){ $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); $('#loginErr').textContent = err || ''; $('#go').disabled = false; $('#go').textContent = 'Войти' }
+
+$('#go').onclick = () => {
+  token = $('#tok').value.trim(); if (!token) return;
+  $('#go').disabled = true; $('#go').textContent = 'Подключаюсь… (сервер может просыпаться до минуты)'; $('#loginErr').textContent = '';
+  connect();
+};
+$('#tok').onkeydown = e => { if (e.key === 'Enter') $('#go').click() };
+
+function send(){
+  if (busy) { sendJ({type:'stop'}); return }
+  const t = $('#input').value.trim(); if (!t) return;
+  sendJ({type:'chat', text:t}); $('#input').value = ''; grow();
+}
+$('#send').onclick = send;
+$('#input').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); send() } };
+function grow(){ const t = $('#input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 160) + 'px' }
+$('#input').oninput = grow;
+$('#auto').onchange = e => sendJ({type:'auto_approve', value: e.target.checked});
+$('#menuBtn').onclick = () => { if (confirm('Начать новый разговор? История будет очищена.')) sendJ({type:'reset'}) };
+$('#viewer').onclick = () => $('#viewer').classList.add('hidden');
+$('#attach').onclick = () => $('#file').click();
+$('#file').onchange = async e => {
+  for (const f of e.target.files) {
+    const note = add('sys', '⏳ Загружаю ' + esc(f.name) + '…');
+    const fd = new FormData(); fd.append('file', f);
+    try {
+      const r = await fetch('/api/upload', {method:'POST', body:fd, headers:{Authorization:'Bearer ' + token}});
+      const j = await r.json();
+      note.remove();
+      if (!r.ok) add('err', esc(f.name) + ': ' + esc(j.detail || r.status));
+    } catch (err) { note.remove(); add('err', 'Не удалось загрузить ' + esc(f.name)) }
+  }
+  e.target.value = '';
+};
+setInterval(() => sendJ({type:'ping'}), 25000);
+
+const saved = store.get('akk_token');
+if (saved) { token = saved; $('#tok').value = saved; $('#go').click() }
+</script>
+</body>
+</html>
