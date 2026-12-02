@@ -1,6 +1,6 @@
 """Мозг AKKAIYN: несколько бесплатных провайдеров с OpenAI-совместимым API и автоматическим переключением.
 
-Порядок: Groq → Cerebras → Gemini → OpenRouter (подключены только те, для которых задан ключ).
+Порядок: Groq → Cerebras → Gemini → NVIDIA → OpenRouter (подключены только те, для которых задан ключ).
 Когда у провайдера кончается лимит или он не отвечает, запрос сразу уходит следующему,
 а этот провайдер «отдыхает», пока его лимит не сбросится.
 
@@ -9,6 +9,7 @@
   CEREBRAS_API_KEY  [CEREBRAS_MODEL]
   GEMINI_API_KEY    [GEMINI_MODEL]
   OPENROUTER_API_KEY [OPENROUTER_MODEL]
+  NVIDIA_API_KEY    [NVIDIA_MODEL]       (build.nvidia.com)
   LLM_ORDER=groq,cerebras,gemini,openrouter — свой порядок (необязательно)
 """
 import asyncio
@@ -283,7 +284,18 @@ def build_providers():
             input_budget=int(env("OPENROUTER_INPUT_BUDGET", "16000")),
             extra_headers={"HTTP-Referer": "https://akkaiyn-ai.onrender.com", "X-Title": "AKKAIYN AI"},
             model_filter=None if env("OPENROUTER_MODEL") else _or_free)
-    order = [s.strip().lower() for s in env("LLM_ORDER", "groq,cerebras,gemini,openrouter").split(",") if s.strip()]
+    if env("NVIDIA_API_KEY"):
+        found["nvidia"] = Provider(
+            "NVIDIA", env("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1"), env("NVIDIA_API_KEY"),
+            env("NVIDIA_MODEL"), env("NVIDIA_VISION"),
+            prefer=("meta/llama-4-maverick", "qwen/qwen3-235b", "openai/gpt-oss-120b", "moonshotai/kimi-k2",
+                    "deepseek-ai/deepseek-v3", "meta/llama-3.3-70b-instruct", "mistralai/mistral-medium"),
+            skip=("reward", "safety", "nemoguard", "retriever", "rerank", "parse", "clip", "ocdr", "paddle",
+                  "deplot", "kosmos", "fuyu", "neva", "vila", "cosmos", "esm", "genmol", "molmim", "diffdock",
+                  "nv-embed", "bge", "arctic-embed", "coder", "base", "chatqa", "translate", "detector"),
+            vision_hints=("llama-4", "vision", "-vl"),
+            input_budget=int(env("NVIDIA_INPUT_BUDGET", "16000")))
+    order = [s.strip().lower() for s in env("LLM_ORDER", "groq,cerebras,gemini,nvidia,openrouter").split(",") if s.strip()]
     out = [found[k] for k in order if k in found] + [p for k, p in found.items() if k not in order]
     return out
 
