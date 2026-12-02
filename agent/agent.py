@@ -28,6 +28,12 @@ import websockets
 VERSION = "1.0.0"
 HERE = Path(__file__).resolve().parent
 CONFIG_FILE = HERE / "agent_config.json"
+STATE = {"status": "starting", "text": "Запуск…"}  # читает приложение в трее
+
+
+def set_state(status, text):
+    STATE.update(status=status, text=text)
+    print(text)
 IS_WIN = platform.system() == "Windows"
 POOL = ThreadPoolExecutor(max_workers=1)  # все действия по очереди в одном потоке (нужно для COM/UIA)
 
@@ -423,7 +429,7 @@ async def session(cfg):
         first = json.loads(await ws.recv())
         if first.get("type") != "auth_ok":
             raise PermissionError(first.get("text", "Сервер отклонил ключ"))
-        print("✓ Подключено. AKKAIYN может управлять этим компьютером.")
+        set_state("online", "✓ Подключено. AKKAIYN может управлять этим компьютером.")
         print("  Аварийная остановка: резко уведи мышь в левый верхний угол экрана или закрой это окно.")
         loop = asyncio.get_running_loop()
         async for raw in ws:
@@ -437,9 +443,9 @@ async def session(cfg):
             await ws.send(json.dumps({"type": "result", "id": msg.get("id"), **res}))
 
 
-async def main():
+async def main(cfg=None):
     print(f"AKKAIYN Agent {VERSION}")
-    cfg = load_config()
+    cfg = cfg or load_config()
     stop = threading.Event()
     threading.Thread(target=keep_awake, args=(cfg["server"], stop), daemon=True).start()
     delay = 3
@@ -447,12 +453,12 @@ async def main():
         try:
             await session(cfg)
             delay = 3
-            print("Связь закрыта сервером.")
+            set_state("offline", "Связь закрыта сервером.")
         except PermissionError as e:
-            print(f"✕ {e}\nПроверь ключ в {CONFIG_FILE.name} (или удали файл и запусти заново).")
+            set_state("auth_failed", f"✕ {e}. Проверь ключ доступа.")
             return
         except (OSError, asyncio.TimeoutError, websockets.WebSocketException) as e:
-            print(f"Нет связи ({type(e).__name__}: {e}). Бесплатный сервер мог уснуть — он просыпается до минуты.")
+            set_state("offline", f"Нет связи ({type(e).__name__}). Сервер мог уснуть — он просыпается до минуты.")
         print(f"Переподключение через {delay} с…")
         await asyncio.sleep(delay)
         delay = min(delay * 2, 60)

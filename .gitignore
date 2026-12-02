@@ -3,3 +3,4 @@ __pycache__/
 venv/
 agent/agent_config.json
 .env
+agent/icon.ico

@@ -7,6 +7,11 @@
 <title>AKKAIYN AI</title>
 <link rel="icon" href="/icon.svg">
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AKKAIYN">
 <style>
 :root{--bg:#0b0f17;--panel:#121826;--line:#222b3d;--text:#e8edf6;--muted:#8a96ab;--accent:#9cc4ff;--gold:#f2b84b;--ok:#4cc38a;--bad:#ef6b6b;--r:14px}
 *{box-sizing:border-box}
@@ -91,6 +96,7 @@ textarea{resize:none;max-height:160px;min-height:46px}
     <img src="/icon.svg" alt=""><span class="t">AKKAIYN</span>
     <span class="sp"></span>
     <span class="pill" id="pc"><span class="dot" id="pcdot"></span><span id="pctext">ПК не подключён</span></span>
+    <button class="icon hidden" id="installBtn" title="Установить как приложение">Установить</button>
     <button class="icon" id="menuBtn" title="Новый разговор">Новый</button>
   </header>
   <div id="feed"></div>
@@ -263,6 +269,20 @@ $('#file').onchange = async e => {
   e.target.value = '';
 };
 setInterval(() => sendJ({type:'ping'}), 25000);
+
+// --- установка как приложения (телефон и ПК)
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#installBtn').classList.remove('hidden') });
+addEventListener('appinstalled', () => { installEvt = null; $('#installBtn').classList.add('hidden') });
+$('#installBtn').onclick = async () => {
+  if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('#installBtn').classList.add('hidden') }
+};
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+if (!standalone && /iphone|ipad/i.test(navigator.userAgent)) {
+  $('#installBtn').classList.remove('hidden');
+  $('#installBtn').onclick = () => alert('Чтобы установить: нажми «Поделиться» внизу Safari → «На экран „Домой“».');
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
 const saved = store.get('akk_token');
 if (saved) { token = saved; $('#tok').value = saved; $('#go').click() }

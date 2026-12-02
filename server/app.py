@@ -327,9 +327,22 @@ async def index():
 
 @app.get("/manifest.webmanifest")
 async def manifest():
-    return JSONResponse({"name": "AKKAIYN AI", "short_name": "AKKAIYN", "start_url": "/",
-                         "display": "standalone", "background_color": "#0b0f17", "theme_color": "#0b0f17",
-                         "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]})
+    return JSONResponse({
+        "id": "/", "name": "AKKAIYN AI", "short_name": "AKKAIYN", "lang": "ru",
+        "description": "ИИ-помощник: документы, поиск и управление компьютером",
+        "start_url": "/", "scope": "/", "display": "standalone", "orientation": "portrait",
+        "background_color": "#0b0f17", "theme_color": "#0b0f17",
+        "icons": [
+            {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+            {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+            {"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]},
+        media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+async def service_worker():
+    return FileResponse(STATIC / "sw.js", media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
 
 
 @app.get("/icon.svg")
@@ -337,6 +350,14 @@ async def icon():
     return FileResponse(STATIC / "icon.svg", media_type="image/svg+xml")
 
 
+@app.get("/icon-{size}.png")
+async def icon_png(size: int):
+    if size not in (192, 512):
+        raise HTTPException(404)
+    return FileResponse(STATIC / f"icon-{size}.png", media_type="image/png")
+
+
+@app.head("/health")
 @app.get("/health")
 async def health():
     return {"ok": True, "version": VERSION, "token_set": bool(TOKEN), "llm_key_set": bool(os.environ.get("LLM_API_KEY") or os.environ.get("GROQ_API_KEY")),
