@@ -30,6 +30,14 @@ class LimitError(BrainError):
         self.kind = kind
 
 
+class TooLarge(BrainError):
+    """Запрос не влезает в лимит токенов модели; limit — сколько токенов можно (если известно)."""
+    def __init__(self, text, limit=None, requested=None):
+        super().__init__(text)
+        self.limit = limit
+        self.requested = requested
+
+
 class VisionUnsupported(Exception):
     pass
 
@@ -144,6 +152,11 @@ class Brain:
                     continue
                 raise BrainError(f"Модель не ответила: {e}")
             self._read_limits(r.headers)
+            if r.status_code == 429 and "reduce your message size" in r.text.lower():
+                import re as _re
+                m = _re.search(r"Limit (\d+), Requested (\d+)", r.text)
+                raise TooLarge("Запрос слишком большой для модели.",
+                               int(m.group(1)) if m else None, int(m.group(2)) if m else None)
             if r.status_code == 429:
                 wait = r.headers.get("retry-after")
                 try:
@@ -162,6 +175,11 @@ class Brain:
                 reset = ra or (self.limits.get("requests_reset") if daily else self.limits.get("tokens_reset")) or 60
                 raise LimitError("Общий лимит ИИ исчерпан" + (" на сегодня." if daily else " на эту минуту."),
                                  reset_in=reset, kind="provider_day" if daily else "provider_min")
+            if r.status_code == 413 or (r.status_code in (400, 429) and "reduce your message size" in r.text.lower()):
+                import re as _re
+                m = _re.search(r"Limit (\d+), Requested (\d+)", r.text)
+                raise TooLarge("Запрос слишком большой для модели.",
+                               int(m.group(1)) if m else None, int(m.group(2)) if m else None)
             if r.status_code == 400:
                 text = r.text.lower()
                 if "image" in text or "vision" in text or "multimodal" in text or "content must be a string" in text:
@@ -172,7 +190,7 @@ class Brain:
                         continue
                     return {"role": "assistant", "content": "Не получилось правильно вызвать инструмент. Переформулируй задачу, пожалуйста."}
             if r.status_code >= 400:
-                raise BrainError(f"Ошибка модели {r.status_code}: {r.text[:300]}")
+                raise BrainError(f"ИИ временно недоступен (код {r.status_code}). Попробуй ещё раз через минуту.")
             msg = r.json()["choices"][0]["message"]
             out = {"role": "assistant", "content": THINK_RE.sub("", msg.get("content") or "").strip()}
             if msg.get("tool_calls"):

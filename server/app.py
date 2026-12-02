@@ -21,7 +21,7 @@ import httpx
 
 import documents
 import extensions as ext
-from brain import Brain, BrainError, LimitError, VisionUnsupported
+from brain import Brain, BrainError, LimitError, TooLarge, VisionUnsupported
 
 VERSION = "2.2.0"
 SETUP_TOKEN = os.environ.get("AKKAIYN_TOKEN", "").strip()   # только для создания аккаунта владельца
@@ -82,6 +82,7 @@ class UserState:
         self.chats = []
         self.limit_block = None   # {"kind", "until", "text"} — пока лимит провайдера не сбросился
         self.mcp_route = {}
+        self.budget_scale = 1.0   # уменьшается, если модель ругается на размер запроса
 
 
 STATES = {}
@@ -275,7 +276,7 @@ AGENT_TOOLS = [
        {"keys": {"type": "string"}}, ["keys"]),
     fn("scroll", "Прокрутить колесом мыши. Положительное — вверх, отрицательное — вниз.",
        {"amount": {"type": "integer"}}, ["amount"]),
-    fn("open", "Открыть программу, файл, папку или ссылку (например 'notepad', 'calc', 'C:\\\\file.docx', 'https://...').",
+    fn("open", "Открыть программу по названию (ищется в меню Пуск: 'Android Studio', 'Telegram', 'Word'), файл, папку или ссылку ('notepad', 'C:\\\\file.docx', 'https://...').",
        {"target": {"type": "string"}}, ["target"]),
     fn("run_command", "Выполнить команду PowerShell на компьютере и получить вывод.",
        {"command": {"type": "string"}}, ["command"]),
@@ -352,7 +353,18 @@ async def ask_confirm(st, tool, args):
     return ok
 
 
+HEAVY_CMD = re.compile(r"(get-childitem|\bgci\b|\bls\b|\bdir\b)[^|;]*(-recurse|\s-r\b|/s\b)", re.I)
+HEAVY_ROOT = re.compile(r"(programfiles|program files|appdata|localappdata|[a-z]:\\?\s*['\"]?\s*(-|$)|\$env:systemdrive|\bc:\\(?!users\\[^\\]+\\(desktop|documents|downloads)))", re.I)
+
+
 async def execute(st, tool, args):
+    if tool == "run_command":
+        cmd = str(args.get("command", ""))
+        if HEAVY_CMD.search(cmd) and HEAVY_ROOT.search(cmd):
+            return ("Ошибка: рекурсивный поиск по Program Files / AppData / всему диску запрещён — это слишком долго. "
+                    "Чтобы открыть программу, вызови open с её названием (например open target='Android Studio'). "
+                    "Чтобы найти файл — list_dir по конкретной папке."), None
+
     if tool == "remember":
         try:
             await db.run(db.memory_add, st.uid, args.get("text", ""))
@@ -429,6 +441,10 @@ async def system_prompt(st):
         "Если пользователь сообщает о себе что-то, что пригодится потом (имя, предпочтения, проекты, просьбы на будущее), "
         "сохрани это через remember; если просит забыть — forget. Не запоминай пароли, ключи и номера документов. "
         "Когда задача требует действия, вызывай инструмент, а не описывай, что сделал бы. "
+        "Чтобы запустить программу, вызывай open с её названием (например «Android Studio», «Telegram», «Word») — "
+        "AKKAIYN сам найдёт ярлык в меню Пуск. НИКОГДА не ищи программы или файлы по всему диску через "
+        "Get-ChildItem -Recurse, dir /s, where /r и т.п.: это очень долго. Для поиска файла используй list_dir по конкретной папке. "
+        "Команды run_command делай короткими и быстрыми, вывод ограничивай (Select-Object -First 20). "
         "Для работы с окнами: сначала list_windows/focus_window, затем ui_elements (точные кнопки), "
         "скриншот — когда нужно понять, что на экране. После действий проверяй результат. "
         "Не выдумывай содержимое файлов и факты: сначала прочитай или найди; указывай документ и страницу. "
@@ -437,22 +453,66 @@ async def system_prompt(st):
     )
 
 
-async def build_messages(st):
+INPUT_BUDGET = int(os.environ.get("LLM_INPUT_BUDGET", "5600"))   # токенов на входе (у Groq free ~7000/мин)
+TOOL_KEEP = 2500          # сколько символов вывода инструмента хранить в истории
+OLD_TOOL_KEEP = 500       # а для старых шагов — ещё меньше
+
+
+def est_tokens(obj):
+    """Грубая оценка токенов: кириллица и код ~2.6 символа на токен. Картинка ~ 800 токенов."""
+    if isinstance(obj, dict) and isinstance(obj.get("content"), list):
+        n = sum(800 for p in obj["content"] if p.get("type") == "image_url")
+        return n + est_tokens({k: v for k, v in obj.items() if k != "content"}) + \
+            est_tokens(" ".join(p.get("text", "") for p in obj["content"] if p.get("type") == "text"))
+    s = obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False)
+    return int(len(s) / 2.6) + 4
+
+
+def shorten(text, n):
+    text = str(text)
+    return text if len(text) <= n else text[: n * 2 // 3] + "\n…(сокращено)…\n" + text[-(n // 3):]
+
+
+async def build_messages(st, tools=None, scale=1.0):
+    """История под лимит токенов: свежие сообщения целиком, старые — сокращённо, самые старые — выкидываем."""
+    system = {"role": "system", "content": await system_prompt(st)}
+    budget = int(INPUT_BUDGET * scale) - est_tokens(system) - (est_tokens(tools) if tools else 0) - 50
     hist = st.history[-60:]
-    while hist and hist[0]["role"] != "user":
-        hist = hist[1:]
-    seen_img, out = 0, []
+    seen_img, seen_tool, out, used = 0, 0, [], 0
     for m in reversed(hist):
         if isinstance(m.get("content"), list):
-            if seen_img >= 2 or not brain.vision:
+            if seen_img >= (1 if scale < 1 else 2) or not brain.vision:
                 text = " ".join(p.get("text", "") for p in m["content"] if p.get("type") == "text")
                 m = {"role": "user", "content": ("[фото убрано] " if m.get("photo") else "[старый скриншот убран] ") + text}
             seen_img += 1
         if "photo" in m:
             m = {k: v for k, v in m.items() if k != "photo"}
+        if m.get("role") == "tool":
+            seen_tool += 1
+            m = {**m, "content": shorten(m.get("content", ""), TOOL_KEEP if seen_tool <= 3 else OLD_TOOL_KEEP)}
+        elif isinstance(m.get("content"), str) and len(out) > 6:
+            m = {**m, "content": shorten(m["content"], 1500)}
+        cost = est_tokens(m)
+        if used + cost > budget and isinstance(m.get("content"), str) and (not out or m["role"] == "user"):
+            room = budget - used - 20
+            if room > 120:   # сокращаем сообщение, чтобы влезло
+                m = {**m, "content": shorten(m["content"], int(room * 2.6))}
+                cost = est_tokens(m)
+        if out and used + cost > budget:
+            break
+        used += cost
         out.append(m)
     out.reverse()
-    return [{"role": "system", "content": await system_prompt(st)}] + out
+    # начинать историю нужно с сообщения пользователя (не с ответа инструмента без вызова)
+    while out and out[0]["role"] != "user":
+        out.pop(0)
+    if not out:   # даже последнее сообщение не влезло — оставим его сокращённым
+        last = next((m for m in reversed(hist) if m["role"] == "user"), None)
+        if last:
+            c = last["content"] if isinstance(last["content"], str) else \
+                " ".join(p.get("text", "") for p in last["content"] if p.get("type") == "text")
+            out = [{"role": "user", "content": shorten(c, max(500, budget * 2))}]
+    return [system] + out
 
 
 async def ask_model(st, tools):
@@ -461,14 +521,31 @@ async def ask_model(st, tools):
     if user["daily_limit"] and used >= user["daily_limit"]:
         raise LimitError(f"Твой дневной лимит исчерпан: {used} из {user['daily_limit']} запросов.",
                          reset_in=seconds_to_midnight(), kind="daily")
-    try:
-        msg = await brain.chat(await build_messages(st), tools)
-    except VisionUnsupported:
-        brain.vision = False
-        for i, m in enumerate(st.history):
-            if isinstance(m.get("content"), list):
-                st.history[i] = {"role": "user", "content": "[скриншот: модель не поддерживает картинки]"}
-        msg = await brain.chat(await build_messages(st), tools)
+    scale = st.budget_scale
+    for attempt in range(4):
+        msgs = await build_messages(st, tools, scale)
+        sent = est_tokens(msgs) + (est_tokens(tools) if tools else 0)
+        try:
+            msg = await brain.chat(msgs, tools)
+            break
+        except VisionUnsupported:
+            brain.vision = False
+            for i, m in enumerate(st.history):
+                if isinstance(m.get("content"), list):
+                    st.history[i] = {"role": "user", "content": "[скриншот: модель не поддерживает картинки]"}
+        except TooLarge as e:
+            # подгоняем бюджет под реальный лимит и пробуем снова, урезав историю
+            if e.limit and e.requested:
+                # наша оценка была sent, реально вышло requested: подгоняем бюджет под limit
+                target = sent * e.limit / e.requested * 0.85
+                scale = min(scale * 0.8, target / INPUT_BUDGET)
+            else:
+                scale *= 0.6
+            st.budget_scale = max(0.2, scale)   # запомним для следующих запросов
+            if attempt == 3:
+                raise BrainError("Сообщение получилось слишком длинным для ИИ. Начни новый чат или сократи запрос.")
+    else:
+        raise BrainError("Не удалось получить ответ ИИ. Попробуй ещё раз.")
     await db.run(db.usage_inc, st.uid)
     return msg
 
@@ -517,7 +594,7 @@ async def run_turn(st, text, images=None):
                     if img:
                         image = img
                         await send(st, {"type": "image", "data": img})
-                await keep(st, {"role": "tool", "tool_call_id": c["id"], "content": result})
+                await keep(st, {"role": "tool", "tool_call_id": c["id"], "content": shorten(result, 4000)})
             if image and brain.vision:
                 await keep(st, {"role": "user", "content": [
                     {"type": "text", "text": "Скриншот после последнего шага:"},
