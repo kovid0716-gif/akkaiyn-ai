@@ -12,6 +12,8 @@ import ctypes
 import getpass
 import io
 import json
+import shutil
+import re
 import os
 import platform
 import socket
@@ -281,12 +283,43 @@ def t_info(a):
                        "desktop": str(desktop_dir())}, ensure_ascii=False)
 
 
+def find_shortcut(name):
+    """Ищет программу по названию в меню Пуск и на рабочем столе (быстро, без обхода всего диска)."""
+    words = [w for w in re.split(r"[\s_\-.]+", name.lower()) if w]
+    if not words:
+        return None
+    roots = [Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "Microsoft/Windows/Start Menu/Programs",
+             Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs",
+             desktop_dir(), Path(os.environ.get("PUBLIC", r"C:\Users\Public")) / "Desktop"]
+    best = None
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for p in root.rglob("*"):
+            if p.suffix.lower() not in (".lnk", ".url", ".exe", ".appref-ms"):
+                continue
+            stem = p.stem.lower()
+            if all(w in stem for w in words) and "uninstall" not in stem and "удал" not in stem:
+                score = (stem != " ".join(words), len(stem))
+                if best is None or score < best[0]:
+                    best = (score, p)
+    return best[1] if best else None
+
+
 def t_open(a):
     target = str(a.get("target", "")).strip()
     if not target:
         raise ValueError("Не указано, что открыть.")
     path = resolve(target)
     real = str(path) if path.exists() else target
+    if IS_WIN and not path.exists() and ":" not in target and not shutil.which(target):
+        sc = find_shortcut(target)
+        if sc:
+            os.startfile(str(sc))
+            time.sleep(2)
+            return f"Запущено: {sc.stem}"
+        raise FileNotFoundError(f"Не нашёл «{target}» в меню Пуск и на рабочем столе. "
+                                "Уточни название программы или путь к файлу.")
     if IS_WIN:
         try:
             os.startfile(real)
