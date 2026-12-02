@@ -198,6 +198,7 @@ async def status_payload(st):
             "vision": brain.vision, "login": st.login, "role": user["role"],
             "agent": {"online": st.agent is not None, **({k: st.agent_info.get(k) for k in ("host", "os", "screen")} if st.agent else {})},
             "usage": {"used": used, "limit": user["daily_limit"], "reset_in": seconds_to_midnight()},
+            "providers": brain.status(),
             "limit_block": {**st.limit_block, "reset_in": int(st.limit_block["until"] - time.time())}
             if st.limit_block and st.limit_block["until"] > time.time() else None,
             "provider": provider_limits()}
@@ -476,7 +477,7 @@ def shorten(text, n):
 async def build_messages(st, tools=None, scale=1.0):
     """История под лимит токенов: свежие сообщения целиком, старые — сокращённо, самые старые — выкидываем."""
     system = {"role": "system", "content": await system_prompt(st)}
-    budget = int(INPUT_BUDGET * scale) - est_tokens(system) - (est_tokens(tools) if tools else 0) - 50
+    budget = int(brain.input_budget() * scale) - est_tokens(system) - (est_tokens(tools) if tools else 0) - 50
     hist = st.history[-60:]
     seen_img, seen_tool, out, used = 0, 0, [], 0
     for m in reversed(hist):
@@ -538,7 +539,7 @@ async def ask_model(st, tools):
             if e.limit and e.requested:
                 # наша оценка была sent, реально вышло requested: подгоняем бюджет под limit
                 target = sent * e.limit / e.requested * 0.85
-                scale = min(scale * 0.8, target / INPUT_BUDGET)
+                scale = min(scale * 0.8, target / brain.input_budget())
             else:
                 scale *= 0.6
             st.budget_scale = max(0.2, scale)   # запомним для следующих запросов

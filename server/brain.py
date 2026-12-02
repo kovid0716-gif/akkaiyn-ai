@@ -1,21 +1,26 @@
-"""Мозг AKKAIYN: облачная модель через OpenAI-совместимый API (по умолчанию Groq)."""
+"""Мозг AKKAIYN: несколько бесплатных провайдеров с OpenAI-совместимым API и автоматическим переключением.
+
+Порядок: Groq → Cerebras → Gemini → OpenRouter (подключены только те, для которых задан ключ).
+Когда у провайдера кончается лимит или он не отвечает, запрос сразу уходит следующему,
+а этот провайдер «отдыхает», пока его лимит не сбросится.
+
+Переменные окружения:
+  LLM_API_KEY / LLM_BASE_URL / LLM_MODEL / LLM_VISION — основной провайдер (по умолчанию Groq)
+  CEREBRAS_API_KEY  [CEREBRAS_MODEL]
+  GEMINI_API_KEY    [GEMINI_MODEL]
+  OPENROUTER_API_KEY [OPENROUTER_MODEL]
+  LLM_ORDER=groq,cerebras,gemini,openrouter — свой порядок (необязательно)
+"""
 import asyncio
 import os
 import re
+import time
 
 import httpx
 
-BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/")
-API_KEY = os.environ.get("LLM_API_KEY") or os.environ.get("GROQ_API_KEY", "")
-MODEL_ENV = (os.environ.get("LLM_MODEL") or "auto").strip()
-VISION_ENV = (os.environ.get("LLM_VISION") or "auto").strip().lower()
-
-# Порядок выбора модели, если LLM_MODEL=auto: сначала модели со зрением и навыками.
-PREFER = ["qwen/qwen3.", "meta-llama/llama-4-maverick", "meta-llama/llama-4-scout",
-          "openai/gpt-oss-120b", "llama-3.3-70b", "moonshotai/kimi-k2", "qwen/qwen3"]
-SKIP = ("guard", "whisper", "tts", "orpheus", "prompt", "compound", "distil", "embed")
-VISION_HINTS = ("qwen3.", "llama-4", "vision", "-vl", "vl-", "muse")
 THINK_RE = re.compile(r"<think>.*?</think>", re.S)
+SKIP_COMMON = ("guard", "whisper", "tts", "orpheus", "prompt", "compound", "distil", "embed", "audio",
+               "image-generation", "-image", "live", "transcribe", "moderation", "aqa", "imagen", "veo")
 
 
 class BrainError(Exception):
@@ -23,7 +28,7 @@ class BrainError(Exception):
 
 
 class LimitError(BrainError):
-    """Лимит провайдера исчерпан; reset_in — через сколько секунд он сбросится (если известно)."""
+    """Лимит исчерпан; reset_in — через сколько секунд он сбросится (если известно)."""
     def __init__(self, text, reset_in=None, kind="provider"):
         super().__init__(text)
         self.reset_in = reset_in
@@ -46,13 +51,12 @@ def parse_duration(v):
     """'2m59.56s' / '7.66s' / '1h2m3s' / '120ms' -> секунды."""
     if not v:
         return None
-    total, num = 0.0, ""
-    i = 0
     v = str(v).strip()
     try:
         return float(v)
     except ValueError:
         pass
+    total, num, i = 0.0, "", 0
     while i < len(v):
         c = v[i]
         if c.isdigit() or c == ".":
@@ -70,50 +74,88 @@ def parse_duration(v):
     return total
 
 
-class Brain:
-    def __init__(self):
+def has_images(messages):
+    return any(isinstance(m.get("content"), list) and any(p.get("type") == "image_url" for p in m["content"])
+               for m in messages)
+
+
+class Provider:
+    """Один провайдер с OpenAI-совместимым API."""
+
+    def __init__(self, name, base_url, key, model_env="auto", vision_env="auto", prefer=(), skip=(),
+                 vision_hints=(), input_budget=5600, extra_headers=None, model_filter=None):
+        self.name = name
+        self.base = base_url.rstrip("/")
+        self.key = key
+        self.model_env = (model_env or "auto").strip()
+        self.vision_env = (vision_env or "auto").strip().lower()
+        self.prefer = prefer
+        self.skip = SKIP_COMMON + tuple(skip)
+        self.vision_hints = vision_hints
+        self.input_budget = input_budget
+        self.extra_headers = extra_headers or {}
+        self.model_filter = model_filter
         self.model = None
         self.vision = False
-        # последние известные лимиты провайдера (из заголовков ответа Groq)
         self.limits = {}
+        self.cool_until = 0.0
+        self.last_error = ""
         self.client = httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20))
 
+    def available(self):
+        return time.time() >= self.cool_until
+
+    def cool(self, seconds, why):
+        self.cool_until = max(self.cool_until, time.time() + max(5, seconds))
+        self.last_error = why
+
     def _headers(self):
-        return {"Authorization": f"Bearer {API_KEY}"}
+        return {"Authorization": f"Bearer {self.key}", **self.extra_headers}
 
     async def ensure_model(self):
         if self.model:
             return self.model
-        if not API_KEY:
-            raise BrainError("На сервере не задан LLM_API_KEY. Добавь ключ Groq в Environment на Render.")
-        if MODEL_ENV.lower() != "auto":
-            self.model = MODEL_ENV
+        if self.model_env.lower() != "auto":
+            self.model = self.model_env
+            vision_auto = any(h in self.model.lower() for h in self.vision_hints)
         else:
             try:
-                r = await self.client.get(f"{BASE_URL}/models", headers=self._headers())
+                r = await self.client.get(f"{self.base}/models", headers=self._headers())
             except httpx.HTTPError as e:
-                raise BrainError(f"Не удалось связаться с {BASE_URL}: {e}")
-            if r.status_code == 401:
-                raise BrainError("Ключ LLM_API_KEY не подходит (ошибка 401).")
+                raise BrainError(f"{self.name}: нет связи ({e})")
+            if r.status_code in (401, 403):
+                self.cool(3600, "ключ не подходит")
+                raise BrainError(f"{self.name}: ключ не подходит ({r.status_code}).")
             if r.status_code >= 400:
-                raise BrainError(f"Список моделей недоступен: {r.status_code} {r.text[:200]}")
-            ids = [m.get("id", "") for m in r.json().get("data", []) if m.get("active", True)]
-            ids = [i for i in ids if i and not any(s in i.lower() for s in SKIP)]
-            if not ids:
-                raise BrainError("Провайдер не вернул ни одной подходящей модели.")
+                raise BrainError(f"{self.name}: список моделей недоступен ({r.status_code}).")
+            data = r.json()
+            items = data.get("data") or data.get("models") or []
+            cands = []
+            for m in items:
+                mid = (m.get("id") or m.get("name") or "").replace("models/", "")
+                if not mid or m.get("active") is False or any(s in mid.lower() for s in self.skip):
+                    continue
+                if self.model_filter and not self.model_filter(m, mid):
+                    continue
+                cands.append((mid, m))
+            if not cands:
+                raise BrainError(f"{self.name}: нет подходящей модели.")
             pick = None
-            for p in PREFER:
-                cand = sorted(i for i in ids if p in i.lower())
-                if cand:
-                    pick = cand[-1]
+            for p in self.prefer:
+                found = sorted(mid for mid, _ in cands if p in mid.lower())
+                if found:
+                    pick = found[-1]
                     break
-            self.model = pick or sorted(ids)[-1]
-        if VISION_ENV in ("1", "true", "yes", "on"):
+            self.model = pick or sorted(mid for mid, _ in cands)[-1]
+            meta = dict(cands).get(self.model, {})
+            mods = (meta.get("architecture") or {}).get("input_modalities") or []
+            vision_auto = "image" in mods or any(h in self.model.lower() for h in self.vision_hints)
+        if self.vision_env in ("1", "true", "yes", "on"):
             self.vision = True
-        elif VISION_ENV in ("0", "false", "no", "off"):
+        elif self.vision_env in ("0", "false", "no", "off"):
             self.vision = False
         else:
-            self.vision = any(h in self.model.lower() for h in VISION_HINTS)
+            self.vision = vision_auto
         return self.model
 
     def _read_limits(self, h):
@@ -123,81 +165,226 @@ class Brain:
             except (TypeError, ValueError):
                 return None
         lim = {
-            "requests_limit": num("x-ratelimit-limit-requests"),      # в сутки
+            "requests_limit": num("x-ratelimit-limit-requests"),
             "requests_left": num("x-ratelimit-remaining-requests"),
             "requests_reset": parse_duration(h.get("x-ratelimit-reset-requests")),
-            "tokens_limit": num("x-ratelimit-limit-tokens"),          # в минуту
+            "tokens_limit": num("x-ratelimit-limit-tokens"),
             "tokens_left": num("x-ratelimit-remaining-tokens"),
             "tokens_reset": parse_duration(h.get("x-ratelimit-reset-tokens")),
         }
         if any(v is not None for v in lim.values()):
-            import time as _t
-            lim["at"] = _t.time()
+            lim["at"] = time.time()
             self.limits = lim
 
     async def chat(self, messages, tools):
-        """Возвращает сообщение ассистента (dict с content и, возможно, tool_calls)."""
         await self.ensure_model()
         body = {"model": self.model, "messages": messages, "temperature": 0.3, "max_tokens": 2048}
         if tools:
             body["tools"] = tools
             body["tool_choice"] = "auto"
         bad_tool_retry = False
-        for attempt in range(4):
+        for attempt in range(3):
             try:
-                r = await self.client.post(f"{BASE_URL}/chat/completions", json=body, headers=self._headers())
+                r = await self.client.post(f"{self.base}/chat/completions", json=body, headers=self._headers())
             except httpx.HTTPError as e:
-                if attempt < 2:
-                    await asyncio.sleep(3)
+                if attempt < 1:
+                    await asyncio.sleep(2)
                     continue
-                raise BrainError(f"Модель не ответила: {e}")
+                raise BrainError(f"{self.name}: не ответил ({e.__class__.__name__})")
             self._read_limits(r.headers)
-            if r.status_code == 429 and "reduce your message size" in r.text.lower():
-                import re as _re
-                m = _re.search(r"Limit (\d+), Requested (\d+)", r.text)
-                raise TooLarge("Запрос слишком большой для модели.",
+            low = r.text.lower()
+            if r.status_code == 413 or "reduce your message size" in low or "context_length_exceeded" in low \
+                    or "maximum context length" in low:
+                m = re.search(r"Limit (\d+), Requested (\d+)", r.text)
+                raise TooLarge(f"{self.name}: запрос слишком большой.",
                                int(m.group(1)) if m else None, int(m.group(2)) if m else None)
-            if r.status_code == 429:
-                wait = r.headers.get("retry-after")
-                try:
-                    wait = min(float(wait), 30.0)
-                except (TypeError, ValueError):
-                    wait = 6.0
+            if r.status_code == 429 or (r.status_code == 503 and "quota" in low):
                 try:
                     ra = float(r.headers.get("retry-after"))
                 except (TypeError, ValueError):
                     ra = None
-                daily = (self.limits.get("requests_left") == 0) or "per day" in r.text.lower() or "rpd" in r.text.lower() \
-                    or "tpd" in r.text.lower()
-                if attempt < 3 and not daily and (ra is None or ra <= 30):
-                    await asyncio.sleep(wait)
-                    continue
-                reset = ra or (self.limits.get("requests_reset") if daily else self.limits.get("tokens_reset")) or 60
-                raise LimitError("Общий лимит ИИ исчерпан" + (" на сегодня." if daily else " на эту минуту."),
+                daily = self.limits.get("requests_left") == 0 or any(
+                    s in low for s in ("per day", "rpd", "tpd", "daily", "perday", "free-models-per-day"))
+                reset = ra or (self.limits.get("requests_reset") if daily else self.limits.get("tokens_reset")) \
+                    or (3600 if daily else 60)
+                raise LimitError(f"{self.name}: лимит" + (" на сегодня." if daily else " на минуту."),
                                  reset_in=reset, kind="provider_day" if daily else "provider_min")
-            if r.status_code == 413 or (r.status_code in (400, 429) and "reduce your message size" in r.text.lower()):
-                import re as _re
-                m = _re.search(r"Limit (\d+), Requested (\d+)", r.text)
-                raise TooLarge("Запрос слишком большой для модели.",
-                               int(m.group(1)) if m else None, int(m.group(2)) if m else None)
-            if r.status_code == 400:
-                text = r.text.lower()
-                if "image" in text or "vision" in text or "multimodal" in text or "content must be a string" in text:
+            if r.status_code in (401, 403):
+                self.cool(3600, "ключ не подходит")
+                raise BrainError(f"{self.name}: ключ не подходит ({r.status_code}).")
+            if r.status_code in (400, 422):
+                if any(s in low for s in ("image", "vision", "multimodal", "content must be a string")) \
+                        and has_images(messages):
                     raise VisionUnsupported(r.text[:300])
-                if "tool_use_failed" in text or "failed to call a function" in text:
+                if "tool_use_failed" in low or "failed to call a function" in low:
                     if not bad_tool_retry:
                         bad_tool_retry = True
                         continue
-                    return {"role": "assistant", "content": "Не получилось правильно вызвать инструмент. Переформулируй задачу, пожалуйста."}
+                    return {"role": "assistant",
+                            "content": "Не получилось правильно вызвать инструмент. Переформулируй задачу, пожалуйста."}
             if r.status_code >= 400:
-                raise BrainError(f"ИИ временно недоступен (код {r.status_code}). Попробуй ещё раз через минуту.")
-            msg = r.json()["choices"][0]["message"]
+                raise BrainError(f"{self.name}: ошибка {r.status_code}")
+            try:
+                msg = r.json()["choices"][0]["message"]
+            except (ValueError, KeyError, IndexError):
+                raise BrainError(f"{self.name}: пустой ответ")
             out = {"role": "assistant", "content": THINK_RE.sub("", msg.get("content") or "").strip()}
             if msg.get("tool_calls"):
                 out["tool_calls"] = [
-                    {"id": c["id"], "type": "function",
+                    {"id": c.get("id") or f"call_{i}_{int(time.time() * 1000)}", "type": "function",
                      "function": {"name": c["function"]["name"], "arguments": c["function"].get("arguments") or "{}"}}
-                    for c in msg["tool_calls"]
+                    for i, c in enumerate(msg["tool_calls"])
                 ]
             return out
-        raise BrainError("Модель не ответила после нескольких попыток.")
+        raise BrainError(f"{self.name}: не ответил после нескольких попыток.")
+
+
+def _or_free(m, mid):
+    """OpenRouter: только бесплатные модели, умеющие вызывать инструменты."""
+    return mid.endswith(":free") and "tools" in (m.get("supported_parameters") or [])
+
+
+def build_providers():
+    env = os.environ.get
+    found = {}
+    main_key = env("LLM_API_KEY") or env("GROQ_API_KEY", "")
+    if main_key:
+        base = env("LLM_BASE_URL", "https://api.groq.com/openai/v1")
+        found["groq"] = Provider(
+            "Groq" if "groq" in base else "Основной", base, main_key, env("LLM_MODEL"), env("LLM_VISION"),
+            prefer=("qwen/qwen3.", "meta-llama/llama-4-maverick", "meta-llama/llama-4-scout", "openai/gpt-oss-120b",
+                    "llama-3.3-70b", "moonshotai/kimi-k2", "qwen/qwen3"),
+            vision_hints=("qwen3.", "llama-4", "vision", "-vl", "vl-"),
+            input_budget=int(env("LLM_INPUT_BUDGET", "5600")))
+    if env("CEREBRAS_API_KEY"):
+        found["cerebras"] = Provider(
+            "Cerebras", env("CEREBRAS_BASE_URL", "https://api.cerebras.ai/v1"), env("CEREBRAS_API_KEY"),
+            env("CEREBRAS_MODEL"), env("CEREBRAS_VISION"),
+            prefer=("gpt-oss-120b", "qwen-3-235b", "qwen-3-32b", "llama-4-maverick", "llama-4-scout", "llama-3.3-70b",
+                    "zai-glm"),
+            vision_hints=("llama-4", "vision", "-vl"),
+            input_budget=int(env("CEREBRAS_INPUT_BUDGET", "24000")))
+    if env("GEMINI_API_KEY"):
+        found["gemini"] = Provider(
+            "Gemini", env("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai"),
+            env("GEMINI_API_KEY"), env("GEMINI_MODEL"), env("GEMINI_VISION", "1"),
+            prefer=("gemini-3.5-flash", "gemini-3-flash", "gemini-2.5-flash", "gemini-flash-latest"),
+            skip=("lite", "thinking", "learnlm", "gemma", "computer-use", "robotics", "deep-research", "nano",
+                  "-exp", "native"),
+            vision_hints=("gemini",),
+            input_budget=int(env("GEMINI_INPUT_BUDGET", "30000")))
+    if env("OPENROUTER_API_KEY"):
+        found["openrouter"] = Provider(
+            "OpenRouter", env("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"), env("OPENROUTER_API_KEY"),
+            env("OPENROUTER_MODEL"), env("OPENROUTER_VISION"),
+            prefer=("qwen/qwen3", "meta-llama/llama-4-maverick", "deepseek/deepseek-chat", "openai/gpt-oss-120b",
+                    "google/gemini", "mistralai/mistral-small", "meta-llama/llama-3.3-70b"),
+            vision_hints=("llama-4", "vision", "-vl", "gemini"),
+            input_budget=int(env("OPENROUTER_INPUT_BUDGET", "16000")),
+            extra_headers={"HTTP-Referer": "https://akkaiyn-ai.onrender.com", "X-Title": "AKKAIYN AI"},
+            model_filter=None if env("OPENROUTER_MODEL") else _or_free)
+    order = [s.strip().lower() for s in env("LLM_ORDER", "groq,cerebras,gemini,openrouter").split(",") if s.strip()]
+    out = [found[k] for k in order if k in found] + [p for k, p in found.items() if k not in order]
+    return out
+
+
+class Brain:
+    """Роутер: отдаёт запрос первому свободному провайдеру, при лимите — следующему."""
+
+    def __init__(self):
+        self.providers = build_providers()
+        self.current = self.providers[0] if self.providers else None
+        self._vision_known = None
+
+    # --- совместимость со старым интерфейсом
+    @property
+    def model(self):
+        return self.current.model if self.current else None
+
+    @property
+    def vision(self):
+        if self._vision_known is not None:
+            return self._vision_known
+        return any(p.vision for p in self.providers if p.model) or \
+            any(p.vision_env in ("1", "true", "yes", "on") for p in self.providers)
+
+    @vision.setter
+    def vision(self, value):
+        # старый код ставил brain.vision=False, если модель не видит картинки — теперь это решается по провайдерам
+        if value is False and not any(p.vision for p in self.providers):
+            self._vision_known = False
+
+    @property
+    def limits(self):
+        return self.current.limits if self.current else {}
+
+    def input_budget(self):
+        p = self.pick(False)
+        return p.input_budget if p else 5600
+
+    def status(self):
+        now = time.time()
+        return [{"n": i + 1, "ok": p.available(), "wait": max(0, int(p.cool_until - now)),
+                 "vision": p.vision} for i, p in enumerate(self.providers)]
+
+    def pick(self, need_vision):
+        for p in self.providers:
+            if p.available() and (not need_vision or p.vision or not p.model):
+                return p
+        return None
+
+    async def ensure_model(self):
+        if not self.providers:
+            raise BrainError("На сервере не задан ни один ключ ИИ (LLM_API_KEY, CEREBRAS_API_KEY, GEMINI_API_KEY "
+                             "или OPENROUTER_API_KEY).")
+        for p in self.providers:
+            try:
+                await p.ensure_model()
+                return p.model
+            except BrainError as e:
+                p.cool(120, str(e))
+        raise BrainError("Ни один провайдер ИИ сейчас недоступен.")
+
+    async def chat(self, messages, tools):
+        if not self.providers:
+            await self.ensure_model()
+        need_vision = has_images(messages)
+        too_large, limit_errs, other_errs = None, [], []
+        tried = set()
+        for _ in range(len(self.providers) * 2):
+            p = next((x for x in self.providers if id(x) not in tried and x.available()
+                      and (not need_vision or x.vision or not x.model)), None)
+            if p is None:
+                break
+            tried.add(id(p))
+            try:
+                await p.ensure_model()
+                if need_vision and not p.vision:
+                    continue
+                out = await p.chat(messages, tools)
+                self.current = p
+                return out
+            except LimitError as e:
+                p.cool(e.reset_in or 60, str(e))
+                limit_errs.append(e)
+            except TooLarge as e:
+                too_large = too_large or e      # другой провайдер с большим лимитом может справиться
+            except VisionUnsupported:
+                p.vision = False
+            except BrainError as e:
+                if p.available():
+                    p.cool(60, str(e))
+                other_errs.append(e)
+        if need_vision and not any(p.vision for p in self.providers):
+            raise VisionUnsupported("ни один провайдер не видит картинки")
+        if too_large:
+            raise too_large
+        if limit_errs or all(not p.available() for p in self.providers):
+            waits = [p.cool_until - time.time() for p in self.providers]
+            reset = max(5, int(min(waits))) if waits else 60
+            daily = all(getattr(e, "kind", "") == "provider_day" for e in limit_errs) and limit_errs
+            raise LimitError("Общий лимит ИИ исчерпан" + (" на сегодня." if daily else " у всех провайдеров."),
+                             reset_in=reset, kind="provider_day" if daily else "provider_min")
+        if other_errs:
+            raise BrainError("ИИ временно недоступен. Попробуй ещё раз через минуту.")
+        raise BrainError("Не удалось получить ответ ИИ.")
