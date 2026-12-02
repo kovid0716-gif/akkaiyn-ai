@@ -22,6 +22,14 @@ class BrainError(Exception):
     pass
 
 
+class LimitError(BrainError):
+    """Лимит провайдера исчерпан; reset_in — через сколько секунд он сбросится (если известно)."""
+    def __init__(self, text, reset_in=None, kind="provider"):
+        super().__init__(text)
+        self.reset_in = reset_in
+        self.kind = kind
+
+
 class VisionUnsupported(Exception):
     pass
 
@@ -142,10 +150,18 @@ class Brain:
                     wait = min(float(wait), 30.0)
                 except (TypeError, ValueError):
                     wait = 6.0
-                if attempt < 3:
+                try:
+                    ra = float(r.headers.get("retry-after"))
+                except (TypeError, ValueError):
+                    ra = None
+                daily = (self.limits.get("requests_left") == 0) or "per day" in r.text.lower() or "rpd" in r.text.lower() \
+                    or "tpd" in r.text.lower()
+                if attempt < 3 and not daily and (ra is None or ra <= 30):
                     await asyncio.sleep(wait)
                     continue
-                raise BrainError("Достигнут лимит бесплатного тарифа модели. Подожди минуту и повтори.")
+                reset = ra or (self.limits.get("requests_reset") if daily else self.limits.get("tokens_reset")) or 60
+                raise LimitError("Общий лимит ИИ исчерпан" + (" на сегодня." if daily else " на эту минуту."),
+                                 reset_in=reset, kind="provider_day" if daily else "provider_min")
             if r.status_code == 400:
                 text = r.text.lower()
                 if "image" in text or "vision" in text or "multimodal" in text or "content must be a string" in text:

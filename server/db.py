@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS messages (id {pk}, user_id INTEGER NOT NULL, body TEX
 CREATE INDEX IF NOT EXISTS messages_user ON messages(user_id, id);
 CREATE TABLE IF NOT EXISTS memory (id {pk}, user_id INTEGER NOT NULL, text TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL);
 CREATE TABLE IF NOT EXISTS usage (user_id INTEGER NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(user_id, day));
+CREATE TABLE IF NOT EXISTS chats (id {pk}, user_id INTEGER NOT NULL, title TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, updated_at DOUBLE PRECISION NOT NULL);
+CREATE INDEX IF NOT EXISTS chats_user ON chats(user_id, updated_at);
 CREATE TABLE IF NOT EXISTS docs (user_id INTEGER NOT NULL, name TEXT NOT NULL, pages TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, PRIMARY KEY(user_id, name));
 """
 
@@ -91,6 +93,16 @@ def init():
     for stmt in SCHEMA.format(pk=pk).split(";"):
         if stmt.strip():
             q(stmt)
+    # миграция v2 → v2.1: у сообщений появился chat_id
+    cols = [r["name"] for r in q("PRAGMA table_info(messages)", many=True)] if not PG else \
+        [r["column_name"] for r in q("SELECT column_name FROM information_schema.columns WHERE table_name='messages'", many=True)]
+    if "chat_id" not in cols:
+        q("ALTER TABLE messages ADD COLUMN chat_id INTEGER")
+    q("CREATE INDEX IF NOT EXISTS messages_chat ON messages(chat_id, id)")
+    # старые сообщения без чата — в чат «Первый разговор»
+    for r in q("SELECT DISTINCT user_id FROM messages WHERE chat_id IS NULL", many=True):
+        cid = chat_create(r["user_id"], "Первый разговор")
+        q("UPDATE messages SET chat_id=%s WHERE user_id=%s AND chat_id IS NULL", (cid, r["user_id"]))
 
 
 def backend():
@@ -215,18 +227,48 @@ def delete_invite(code):
     q("DELETE FROM invites WHERE code=%s AND used_by IS NULL", (code.strip().upper(),))
 
 
-# ---------------------------------------------------------------- история
-def add_message(uid, msg):
-    q("INSERT INTO messages (user_id, body, created_at) VALUES (%s,%s,%s)", (uid, json.dumps(msg, ensure_ascii=False), time.time()))
+# ---------------------------------------------------------------- чаты и история
+def chat_create(uid, title):
+    now = time.time()
+    title = (title or "Новый чат").strip()[:80] or "Новый чат"
+    if PG:
+        return q("INSERT INTO chats (user_id, title, created_at, updated_at) VALUES (%s,%s,%s,%s) RETURNING id",
+                 (uid, title, now, now), one=True)["id"]
+    q("INSERT INTO chats (user_id, title, created_at, updated_at) VALUES (%s,%s,%s,%s)", (uid, title, now, now))
+    return q("SELECT id FROM chats WHERE user_id=%s ORDER BY id DESC LIMIT 1", (uid,), one=True)["id"]
 
 
-def recent_messages(uid, limit=80):
-    rows = q("SELECT body FROM messages WHERE user_id=%s ORDER BY id DESC LIMIT %s", (uid, limit), many=True)
+def chat_list(uid, limit=200):
+    return q("SELECT id, title, updated_at FROM chats WHERE user_id=%s ORDER BY updated_at DESC LIMIT %s",
+             (uid, limit), many=True)
+
+
+def chat_get(uid, cid):
+    return q("SELECT id, title, updated_at FROM chats WHERE user_id=%s AND id=%s", (uid, cid), one=True)
+
+
+def chat_rename(uid, cid, title):
+    title = (title or "").strip()[:80]
+    if title:
+        q("UPDATE chats SET title=%s WHERE user_id=%s AND id=%s", (title, uid, cid))
+
+
+def chat_delete(uid, cid):
+    q("DELETE FROM messages WHERE user_id=%s AND chat_id=%s", (uid, cid))
+    q("DELETE FROM chats WHERE user_id=%s AND id=%s", (uid, cid))
+
+
+def add_message(uid, msg, chat_id):
+    now = time.time()
+    q("INSERT INTO messages (user_id, chat_id, body, created_at) VALUES (%s,%s,%s,%s)",
+      (uid, chat_id, json.dumps(msg, ensure_ascii=False), now))
+    q("UPDATE chats SET updated_at=%s WHERE id=%s", (now, chat_id))
+
+
+def chat_messages(uid, chat_id, limit=80):
+    rows = q("SELECT body FROM messages WHERE user_id=%s AND chat_id=%s ORDER BY id DESC LIMIT %s",
+             (uid, chat_id, limit), many=True)
     return [json.loads(r["body"]) for r in reversed(rows)]
-
-
-def clear_messages(uid):
-    q("DELETE FROM messages WHERE user_id=%s", (uid,))
 
 
 # ---------------------------------------------------------------- память
