@@ -13,28 +13,38 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="AKKAIYN">
 <style>
-:root{--bg:#0b0f17;--panel:#121826;--line:#222b3d;--text:#e8edf6;--muted:#8a96ab;--accent:#9cc4ff;--gold:#f2b84b;--ok:#4cc38a;--bad:#ef6b6b;--r:14px}
+:root{--bg:#0b0f17;--panel:#121826;--panel2:#0d1320;--line:#222b3d;--text:#e8edf6;--muted:#8a96ab;--accent:#9cc4ff;--gold:#f2b84b;--ok:#4cc38a;--bad:#ef6b6b;--r:14px}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 button{font:inherit;color:inherit;cursor:pointer}
 .hidden{display:none!important}
-#login{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:28px;width:100%;max-width:380px}
-.brand{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+input,textarea{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;color:var(--text);padding:11px 13px;font:inherit;outline:none}
+input:focus,textarea:focus{border-color:var(--accent)}
+input[type=checkbox]{width:auto}
+.btn{background:var(--accent);color:#08111f;border:0;border-radius:12px;padding:10px 16px;font-weight:600}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+.btn.bad{background:var(--bad);color:#fff}
+.btn.sm{padding:6px 11px;font-size:13px;border-radius:10px}
+.muted{color:var(--muted)}
+/* вход */
+#auth{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:26px;width:100%;max-width:390px}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:16px}
 .brand img{width:44px;height:44px}
 .brand b{font-size:20px;letter-spacing:.06em}
 .brand small{display:block;color:var(--muted);font-size:13px;letter-spacing:0}
-input[type=password],textarea{width:100%;background:#0d1320;border:1px solid var(--line);border-radius:12px;color:var(--text);padding:12px 14px;font:inherit;outline:none}
-input:focus,textarea:focus{border-color:var(--accent)}
-.btn{background:var(--accent);color:#08111f;border:0;border-radius:12px;padding:11px 16px;font-weight:600}
-.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
-.btn.bad{background:var(--bad);color:#fff}
-#loginErr{color:var(--bad);min-height:22px;font-size:14px;margin-top:8px}
+.tabs{display:flex;background:var(--panel2);border-radius:12px;padding:4px;margin-bottom:14px}
+.tabs button{flex:1;border:0;background:none;padding:8px;border-radius:9px;color:var(--muted)}
+.tabs button.on{background:var(--panel);color:var(--text)}
+.field{margin-bottom:10px}
+.field label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+#authErr{color:var(--bad);min-height:22px;font-size:14px;margin:2px 0 8px}
+/* приложение */
 #app{display:flex;flex-direction:column;height:100%;max-width:880px;margin:0 auto}
-header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);padding-top:max(10px,env(safe-area-inset-top))}
+header{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);padding-top:max(10px,env(safe-area-inset-top))}
 header img{width:30px;height:30px}
 header .t{font-weight:700;letter-spacing:.06em}
-.pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:3px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:3px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:38vw}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--bad);flex:none}
 .dot.on{background:var(--ok)}
 .sp{flex:1}
@@ -51,15 +61,15 @@ header .t{font-weight:700;letter-spacing:.06em}
 .step.run .s{color:var(--accent)}.step.done .s{color:var(--ok)}.step.error .s{color:var(--bad)}
 .step code{color:var(--text);background:none;padding:0}
 .step details summary{cursor:pointer;list-style:none}
-.step details pre{white-space:pre-wrap;margin:6px 0 0;font-size:12px;background:#0d1320;padding:8px;border-radius:8px;max-height:220px;overflow:auto}
+.step details pre{white-space:pre-wrap;margin:6px 0 0;font-size:12px;background:var(--panel2);padding:8px;border-radius:8px;max-height:220px;overflow:auto}
 .confirm{align-self:stretch;background:#1c1a10;border:1px solid #5a4a1c;border-radius:var(--r);padding:12px 14px}
 .confirm .q{font-weight:600;color:var(--gold);margin-bottom:6px}
 .confirm pre{white-space:pre-wrap;margin:0 0 10px;font:13px/1.45 ui-monospace,Consolas,monospace}
-.confirm .row{display:flex;gap:8px;flex-wrap:wrap}
-.confirm .res{color:var(--muted);font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.res{color:var(--muted);font-size:13px}
 .shot{align-self:flex-start;max-width:70%;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}
-.bot pre{background:#0d1320;padding:10px;border-radius:8px;overflow:auto;font-size:13px}
-.bot code{background:#0d1320;padding:1px 5px;border-radius:5px;font-size:13px}
+.bot pre{background:var(--panel2);padding:10px;border-radius:8px;overflow:auto;font-size:13px}
+.bot code{background:var(--panel2);padding:1px 5px;border-radius:5px;font-size:13px}
 .bot a{color:var(--accent)}
 .bot p{margin:0 0 8px}.bot p:last-child{margin:0}
 .empty{margin:auto;text-align:center;color:var(--muted);max-width:420px;padding:20px}
@@ -70,34 +80,61 @@ footer{padding:8px 12px max(12px,env(safe-area-inset-bottom));border-top:1px sol
 #docs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
 #docs span{font-size:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:2px 8px;color:var(--muted)}
 .bar{display:flex;gap:8px;align-items:flex-end}
-textarea{resize:none;max-height:160px;min-height:46px}
+#input{resize:none;max-height:160px;min-height:46px}
 #send{min-width:48px;height:46px}
-#attach{height:46px;width:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-size:18px}
+#attach{height:46px;width:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-size:18px;flex:none}
 .opts{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:12.5px;color:var(--muted)}
-#model{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%}
 .opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
-#viewer{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:9;padding:10px}
+#limitLine{white-space:nowrap;cursor:pointer}
+#limitLine.warn{color:var(--gold)}#limitLine.over{color:var(--bad)}
+#viewer{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:20;padding:10px}
 #viewer img{max-width:100%;max-height:100%}
+/* кабинет */
+#cab{position:fixed;inset:0;background:var(--bg);z-index:10;overflow-y:auto}
+#cab .wrap{max-width:640px;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) 14px 40px}
+#cab .top{display:flex;align-items:center;gap:10px;padding:6px 0 12px;position:sticky;top:0;background:var(--bg);z-index:1}
+#cab h2{margin:0;font-size:19px}
+.sec{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:12px}
+.sec h3{margin:0 0 10px;font-size:15px}
+.meter{height:8px;background:var(--panel2);border-radius:99px;overflow:hidden;margin:6px 0 4px}
+.meter i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.meter i.warn{background:var(--gold)}.meter i.over{background:var(--bad)}
+.kv{display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.key{font:13px ui-monospace,Consolas,monospace;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;word-break:break-all;margin:6px 0 8px}
+.list{display:flex;flex-direction:column;gap:6px}
+.item{display:flex;align-items:center;gap:8px;background:var(--panel2);border-radius:10px;padding:8px 10px;font-size:14px}
+.item .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.x{background:none;border:0;color:var(--muted);font-size:16px;padding:0 4px}
+.tag{font-size:11.5px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.tag.ok{color:var(--ok);border-color:#24533f}
+.u-limit{width:74px;padding:5px 7px;border-radius:8px;font-size:13px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);padding:9px 16px;border-radius:12px;z-index:30;font-size:14px}
 </style>
 </head>
 <body>
-<div id="login">
+<!-- вход и регистрация -->
+<div id="auth">
   <div class="card">
-    <div class="brand"><img src="/icon.svg" alt=""><div><b>AKKAIYN AI</b><small>Онлайн-панель</small></div></div>
-    <p style="color:var(--muted);margin:0 0 14px;font-size:14px">Введи ключ доступа: значение AKKAIYN_TOKEN из настроек сервера на Render.</p>
-    <input id="tok" type="password" placeholder="Ключ доступа" autocomplete="current-password">
-    <div id="loginErr"></div>
-    <button class="btn" id="go" style="width:100%">Войти</button>
+    <div class="brand"><img src="/icon.svg" alt=""><div><b>AKKAIYN AI</b><small>Личный кабинет</small></div></div>
+    <div class="tabs"><button id="tabLogin" class="on">Вход</button><button id="tabReg">Регистрация</button></div>
+    <div class="field"><label>Логин</label><input id="aLogin" autocomplete="username" autocapitalize="off"></div>
+    <div class="field"><label>Пароль</label><input id="aPass" type="password" autocomplete="current-password"></div>
+    <div class="field hidden" id="inviteBox"><label id="inviteLabel">Код приглашения</label><input id="aInvite" autocapitalize="characters" autocomplete="off"></div>
+    <div id="authErr"></div>
+    <button class="btn" id="authGo" style="width:100%">Войти</button>
+    <p class="muted" id="authHint" style="font-size:13px;margin:12px 0 0"></p>
   </div>
 </div>
 
+<!-- чат -->
 <div id="app" class="hidden">
   <header>
     <img src="/icon.svg" alt=""><span class="t">AKKAIYN</span>
     <span class="sp"></span>
     <span class="pill" id="pc"><span class="dot" id="pcdot"></span><span id="pctext">ПК не подключён</span></span>
     <button class="icon hidden" id="installBtn" title="Установить как приложение">Установить</button>
-    <button class="icon" id="menuBtn" title="Новый разговор">Новый</button>
+    <button class="icon" id="newBtn" title="Новый разговор">Новый</button>
+    <button class="icon" id="cabBtn" title="Личный кабинет">👤</button>
   </header>
   <div id="feed"></div>
   <footer>
@@ -110,53 +147,160 @@ textarea{resize:none;max-height:160px;min-height:46px}
     </div>
     <div class="opts">
       <label><input type="checkbox" id="auto"> Разрешать действия без вопросов</label>
-      <span class="sp"></span><span id="model"></span>
+      <span class="sp"></span><span id="limitLine" title="Лимиты — подробнее в кабинете"></span>
     </div>
   </footer>
 </div>
+
+<!-- личный кабинет -->
+<div id="cab" class="hidden"><div class="wrap">
+  <div class="top"><button class="icon" id="cabClose">← Назад</button><h2>Личный кабинет</h2></div>
+
+  <div class="sec">
+    <div class="kv"><div><b id="cLogin"></b> <span class="tag" id="cRole"></span></div><button class="btn ghost sm" id="logout">Выйти</button></div>
+    <details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-size:14px">Сменить пароль</summary>
+      <div class="field" style="margin-top:8px"><input id="pOld" type="password" placeholder="Старый пароль" autocomplete="current-password"></div>
+      <div class="field"><input id="pNew" type="password" placeholder="Новый пароль (от 6 символов)" autocomplete="new-password"></div>
+      <button class="btn sm" id="pSave">Сохранить</button>
+    </details>
+  </div>
+
+  <div class="sec">
+    <h3>Лимиты</h3>
+    <div class="kv"><span>Мои запросы сегодня</span><b id="lMine"></b></div>
+    <div class="meter"><i id="lMineBar"></i></div>
+    <div class="muted" style="font-size:12.5px;margin-bottom:10px">Каждый шаг ИИ — один запрос. Счётчик обнуляется в полночь.</div>
+    <div class="kv"><span>Общий ключ ИИ: запросов на сутки</span><b id="lDay">—</b></div>
+    <div class="meter"><i id="lDayBar"></i></div>
+    <div class="kv"><span>Токенов в минуту</span><b id="lMin">—</b></div>
+    <div class="meter"><i id="lMinBar"></i></div>
+    <div class="muted" style="font-size:12.5px" id="lNote">Данные обновятся после первого ответа ИИ.</div>
+  </div>
+
+  <div class="sec">
+    <h3>Мой компьютер</h3>
+    <div class="kv"><span>Программа AKKAIYN на ПК</span><span id="cAgent"></span></div>
+    <p class="muted" style="font-size:13.5px;margin:10px 0 4px">1. Скачай и запусти <a href="https://github.com/kovid0716-gif/akkaiyn-ai/releases/download/pc-latest/AKKAIYN.exe" style="color:var(--accent)">AKKAIYN.exe</a> для Windows.<br>2. Вставь туда свой ключ агента:</p>
+    <div class="key" id="cKey">••••••••••••••••</div>
+    <div class="row"><button class="btn sm" id="kCopy">Скопировать</button><button class="btn ghost sm" id="kShow">Показать</button><button class="btn ghost sm" id="kRotate">Новый ключ</button></div>
+  </div>
+
+  <div class="sec">
+    <h3>Память</h3>
+    <p class="muted" style="font-size:13.5px;margin:0 0 8px">Что AKKAIYN помнит о тебе во всех разговорах. Можно сказать в чате «запомни…» или добавить здесь.</p>
+    <div class="list" id="memList"></div>
+    <div class="row" style="margin-top:8px;flex-wrap:nowrap"><input id="memNew" placeholder="Например: я учусь в колледже, люблю короткие ответы" maxlength="300"><button class="btn sm" id="memAdd">+</button></div>
+  </div>
+
+  <div class="sec">
+    <h3>Документы</h3>
+    <div class="list" id="docList"></div>
+  </div>
+
+  <div id="ownerArea" class="hidden">
+    <div class="sec">
+      <h3>Приглашения</h3>
+      <div class="row" style="flex-wrap:nowrap"><input id="invNote" placeholder="Для кого (необязательно)" maxlength="60"><button class="btn sm" id="invNew" style="white-space:nowrap">Создать код</button></div>
+      <div class="list" id="invList" style="margin-top:8px"></div>
+    </div>
+    <div class="sec">
+      <h3>Пользователи</h3>
+      <p class="muted" style="font-size:12.5px;margin:0 0 8px">Лимит — запросов в день (0 = без ограничений).</p>
+      <div class="list" id="userList"></div>
+    </div>
+  </div>
+</div></div>
+
 <div id="viewer" class="hidden"><img alt=""></div>
 
 <script>
 const $ = s => document.querySelector(s);
 const feed = $('#feed');
-let ws = null, token = '', busy = false, retry = 0, steps = {}, confirms = {};
+let ws = null, session = '', me = null, last = null, busy = false, retry = 0, steps = {}, confirms = {}, mode = 'login', needsOwner = false;
 
 const store = {
   get(k){ try { return localStorage.getItem(k) } catch(e) { return null } },
   set(k,v){ try { v===null ? localStorage.removeItem(k) : localStorage.setItem(k,v) } catch(e) {} }
 };
-
-function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) }
+function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) }
 function md(s){
   const blocks = [];
   s = esc(s).replace(/```[\w-]*\n?([\s\S]*?)```/g, (m, c) => { blocks.push('<pre>'+c+'</pre>'); return '\u0000'+(blocks.length-1)+'\u0000' });
-  s = s.replace(/`([^`]+)`/g, '<code>$1</code>')
-       .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+  s = s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
        .replace(/(https?:\/\/[^\s<)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
   s = s.split(/\n{2,}/).map(p => '<p>'+p.replace(/\n/g,'<br>')+'</p>').join('');
   return s.replace(/\u0000(\d+)\u0000/g, (m, i) => blocks[i]);
 }
+function toast(t){ const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200) }
+async function copy(t){ try { await navigator.clipboard.writeText(t); toast('Скопировано') } catch(e) { prompt('Скопируй вручную:', t) } }
+async function api(path, opts = {}){
+  const r = await fetch(path, {...opts, headers: {'Content-Type':'application/json', Authorization: 'Bearer ' + session, ...(opts.headers||{})}});
+  let j = null; try { j = await r.json() } catch(e) {}
+  if (r.status === 401 && session) { logoutLocal('Сессия истекла, войди заново.'); throw new Error('401') }
+  if (!r.ok) throw new Error((j && j.detail) || ('Ошибка ' + r.status));
+  return j;
+}
+function fmtLeft(sec){ if (sec == null) return ''; sec = Math.round(sec); if (sec < 60) return sec + ' с'; if (sec < 3600) return Math.round(sec/60) + ' мин'; return Math.floor(sec/3600) + ' ч ' + Math.round(sec%3600/60) + ' мин' }
+
+/* ---------- вход / регистрация ---------- */
+function setMode(m){
+  mode = m;
+  $('#tabLogin').classList.toggle('on', m === 'login'); $('#tabReg').classList.toggle('on', m === 'reg');
+  $('#inviteBox').classList.toggle('hidden', m !== 'reg');
+  $('#authGo').textContent = m === 'login' ? 'Войти' : (needsOwner ? 'Создать кабинет владельца' : 'Зарегистрироваться');
+  $('#inviteLabel').textContent = needsOwner ? 'Ключ владельца (AKKAIYN_TOKEN из Render)' : 'Код приглашения';
+  $('#authHint').textContent = m === 'reg' ? (needsOwner ? 'Первый аккаунт станет владельцем: он создаёт коды приглашений и управляет лимитами.' : 'Код приглашения выдаёт владелец AKKAIYN.') : '';
+  $('#aPass').autocomplete = m === 'login' ? 'current-password' : 'new-password';
+  $('#authErr').textContent = '';
+}
+$('#tabLogin').onclick = () => setMode('login');
+$('#tabReg').onclick = () => setMode('reg');
+async function doAuth(){
+  const body = {login: $('#aLogin').value.trim(), password: $('#aPass').value, invite: $('#aInvite').value.trim()};
+  if (!body.login || !body.password) { $('#authErr').textContent = 'Заполни логин и пароль.'; return }
+  $('#authGo').disabled = true; $('#authErr').textContent = '';
+  try {
+    const r = await fetch(mode === 'login' ? '/api/login' : '/api/register', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || 'Ошибка');
+    session = j.token; store.set('akk_session', session); $('#aPass').value = ''; $('#aInvite').value = '';
+    connect();
+  } catch(e) { $('#authErr').textContent = e.message === 'Failed to fetch' ? 'Сервер недоступен (может просыпаться до минуты).' : e.message }
+  $('#authGo').disabled = false;
+}
+$('#authGo').onclick = doAuth;
+['#aLogin','#aPass','#aInvite'].forEach(s => $(s).onkeydown = e => { if (e.key === 'Enter') doAuth() });
+function showAuth(msg){
+  $('#app').classList.add('hidden'); $('#cab').classList.add('hidden'); $('#auth').classList.remove('hidden');
+  $('#authErr').textContent = msg || '';
+  fetch('/api/setup').then(r => r.json()).then(j => { needsOwner = j.needs_owner; setMode(needsOwner ? 'reg' : mode) }).catch(() => {});
+}
+function logoutLocal(msg){
+  session = ''; store.set('akk_session', null); if (ws) { ws.onclose = null; ws.close() }
+  feed.innerHTML = ''; showAuth(msg);
+}
+$('#logout').onclick = async () => { try { await api('/api/logout', {method:'POST'}) } catch(e) {} logoutLocal() };
+
+/* ---------- чат ---------- */
 function scroll(){ feed.scrollTop = feed.scrollHeight }
 function clearEmpty(){ const e = feed.querySelector('.empty'); if (e) e.remove() }
 function add(cls, html){ clearEmpty(); const d = document.createElement('div'); d.className = cls; d.innerHTML = html; feed.appendChild(d); scroll(); return d }
-
 function showEmpty(){
-  feed.innerHTML = `<div class="empty"><img src="/icon.svg" alt=""><h3 style="margin:10px 0 6px">Привет! Я AKKAIYN.</h3>
-  <div>Могу работать с документами, искать в интернете и управлять твоим компьютером через агента.</div>
+  feed.innerHTML = `<div class="empty"><img src="/icon.svg" alt=""><h3 style="margin:10px 0 6px">Привет${me ? ', ' + esc(me.login) : ''}! Я AKKAIYN.</h3>
+  <div>Работаю с документами, ищу в интернете, управляю твоим компьютером и помню важное о тебе.</div>
   <div class="chips">
    <button class="chip">Открой блокнот и напиши «Привет из облака»</button>
    <button class="chip">Что сейчас на экране?</button>
-   <button class="chip">Какие файлы на рабочем столе?</button>
+   <button class="chip">Что ты обо мне помнишь?</button>
    <button class="chip">Найди новости IT в Казахстане</button></div></div>`;
   feed.querySelectorAll('.chip').forEach(b => b.onclick = () => { $('#input').value = b.textContent; send() });
 }
-
 const TOOL_RU = {system_info:'Сведения о ПК', screenshot:'Скриншот', list_windows:'Список окон', focus_window:'Переключение окна',
   ui_elements:'Кнопки окна', click_element:'Нажатие', click:'Клик', type_text:'Ввод текста', hotkey:'Клавиши', scroll:'Прокрутка',
   open:'Открытие', run_command:'Команда', list_dir:'Папка', read_file:'Чтение файла', write_file:'Запись файла',
-  list_documents:'Документы', read_document:'Чтение документа', search_documents:'Поиск в документах', web_search:'Поиск в интернете'};
-
-function handle(e, replay){
+  list_documents:'Документы', read_document:'Чтение документа', search_documents:'Поиск в документах', web_search:'Поиск в интернете',
+  remember:'Память', forget:'Память'};
+function handle(e){
   switch (e.type) {
     case 'user': add('msg user', esc(e.text).replace(/\n/g,'<br>')); break;
     case 'assistant': add('msg bot', md(e.text)); break;
@@ -164,7 +308,6 @@ function handle(e, replay){
     case 'error': add('err', esc(e.text)); break;
     case 'doc': add('sys', '📄 Загружен ' + esc(e.name) + ' (' + e.pages + ' стр.)'); break;
     case 'agent': add('sys', e.online ? '🟢 Компьютер ' + esc(e.host || '') + ' подключился' : '🔴 Компьютер отключился'); break;
-    case 'image_removed': break;
     case 'image': {
       clearEmpty();
       const img = document.createElement('img'); img.className = 'shot'; img.src = 'data:image/jpeg;base64,' + e.data;
@@ -172,13 +315,12 @@ function handle(e, replay){
       feed.appendChild(img); scroll(); break;
     }
     case 'step': {
-      const icon = {run:'…', done:'✓', error:'✕'}[e.state];
-      const name = TOOL_RU[e.tool] || e.tool;
-      let el = steps[e.id];
-      if (!el) el = steps[e.id] = add('step', '');
+      const icon = {run:'…', done:'✓', error:'✕'}[e.state], name = TOOL_RU[e.tool] || e.tool;
+      let el = steps[e.id]; if (!el) el = steps[e.id] = add('step', '');
       el.className = 'step ' + e.state;
-      if (e.state === 'run') el.innerHTML = `<span class="s">${icon}</span><span>${esc(name)}${e.text && e.text !== e.tool ? ': <code>' + esc(e.text.slice(0,140)) + '</code>' : ''}</span>`;
-      else el.innerHTML = `<span class="s">${icon}</span><details><summary>${esc(name)}</summary><pre>${esc(e.text)}</pre></details>`;
+      el.innerHTML = e.state === 'run'
+        ? `<span class="s">${icon}</span><span>${esc(name)}${e.text && e.text !== e.tool ? ': <code>' + esc(e.text.slice(0,140)) + '</code>' : ''}</span>`
+        : `<span class="s">${icon}</span><details><summary>${esc(name)}</summary><pre>${esc(e.text)}</pre></details>`;
       scroll(); break;
     }
     case 'confirm': {
@@ -186,62 +328,67 @@ function handle(e, replay){
         <div class="row"><button class="btn" data-ok="1">Разрешить</button><button class="btn ghost" data-ok="0">Отклонить</button>
         <button class="btn ghost" data-all="1">Разрешать всё</button></div>`);
       confirms[e.id] = el;
-      el.querySelectorAll('button').forEach(b => b.onclick = () => {
-        sendJ({type:'confirm_reply', id:e.id, ok: b.dataset.ok !== '0', always: !!b.dataset.all});
-      });
+      el.querySelectorAll('button').forEach(b => b.onclick = () => sendJ({type:'confirm_reply', id:e.id, ok: b.dataset.ok !== '0', always: !!b.dataset.all}));
       break;
     }
-    case 'confirm_done': {
-      const el = confirms[e.id];
-      if (el) el.querySelector('.row').innerHTML = `<span class="res">${e.ok ? '✓ Разрешено' : '✕ Отклонено'}</span>`;
-      break;
-    }
+    case 'confirm_done': { const el = confirms[e.id]; if (el) el.querySelector('.row').innerHTML = `<span class="res">${e.ok ? '✓ Разрешено' : '✕ Отклонено'}</span>`; break }
   }
 }
-
+function pct(a, b){ return b ? Math.max(0, Math.min(100, a / b * 100)) : 0 }
+function lvl(p){ return p >= 100 ? 'over' : p >= 80 ? 'warn' : '' }
+function renderLimits(s){
+  const u = s.usage || {}, p = s.provider || {};
+  const ll = $('#limitLine');
+  if (u.limit) { const q = pct(u.used, u.limit); ll.textContent = `Сегодня ${u.used} из ${u.limit}`; ll.className = lvl(q) }
+  else { ll.textContent = `Сегодня ${u.used || 0} запр.` + (p.requests_left != null ? ` · ключ: ${p.requests_left}` : ''); ll.className = '' }
+  $('#lMine').textContent = u.limit ? `${u.used} из ${u.limit}` : `${u.used || 0} (без ограничений)`;
+  const bm = $('#lMineBar'); bm.style.width = (u.limit ? pct(u.used, u.limit) : 0) + '%'; bm.className = lvl(pct(u.used, u.limit));
+  if (p.requests_limit != null) {
+    const used = p.requests_limit - p.requests_left;
+    $('#lDay').textContent = `осталось ${p.requests_left} из ${p.requests_limit}`;
+    const b = $('#lDayBar'); b.style.width = pct(used, p.requests_limit) + '%'; b.className = lvl(pct(used, p.requests_limit));
+  }
+  if (p.tokens_limit != null) {
+    const used = p.tokens_limit - p.tokens_left;
+    $('#lMin').textContent = `осталось ${p.tokens_left} из ${p.tokens_limit}`;
+    const b = $('#lMinBar'); b.style.width = pct(used, p.tokens_limit) + '%'; b.className = lvl(pct(used, p.tokens_limit));
+  }
+  if (p.at) $('#lNote').textContent = 'Общий ключ — на всех пользователей. Суточный лимит обновится через ' + (fmtLeft(p.requests_reset - (Date.now()/1000 - p.at)) || '—') + '.';
+}
 function setStatus(s){
-  busy = s.busy;
+  last = s; busy = s.busy;
   const on = s.agent && s.agent.online;
   $('#pcdot').classList.toggle('on', !!on);
   $('#pctext').textContent = on ? (s.agent.host || 'ПК') + ' онлайн' : 'ПК не подключён';
-  $('#model').textContent = s.model ? s.model.split('/').pop() + (s.vision ? ' · видит экран' : '') : '';
   $('#auto').checked = !!s.auto_approve;
-  $('#send').textContent = busy ? '■' : '➤';
-  $('#send').classList.toggle('bad', busy);
+  $('#send').textContent = busy ? '■' : '➤'; $('#send').classList.toggle('bad', busy);
   $('#docs').innerHTML = (s.docs || []).map(d => '<span>📄 ' + esc(d) + '</span>').join('');
+  renderLimits(s);
+  if (!$('#cab').classList.contains('hidden')) renderCabStatic();
 }
-
 function sendJ(o){ if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)) }
-
 function connect(){
   const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
   ws = new WebSocket(proto + location.host + '/ws/panel');
-  ws.onopen = () => ws.send(JSON.stringify({type:'auth', token}));
+  ws.onopen = () => ws.send(JSON.stringify({type:'auth', token: session}));
   ws.onmessage = ev => {
     const e = JSON.parse(ev.data);
-    if (e.type === 'auth_failed') { store.set('akk_token', null); showLogin(e.text); ws.onclose = null; ws.close(); return }
-    if (e.type === 'auth_ok') { retry = 0; store.set('akk_token', token); $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); return }
-    if (e.type === 'replay') { feed.innerHTML = ''; steps = {}; confirms = {}; if (!e.events.length) showEmpty(); e.events.forEach(x => handle(x, true)); return }
+    if (e.type === 'auth_failed') { logoutLocal(e.text); return }
+    if (e.type === 'auth_ok') { retry = 0; me = e.user; $('#auth').classList.add('hidden'); $('#app').classList.remove('hidden'); return }
+    if (e.type === 'replay') { feed.innerHTML = ''; steps = {}; confirms = {}; if (!e.events.length) showEmpty(); e.events.forEach(handle); return }
     if (e.type === 'reset') { steps = {}; confirms = {}; showEmpty(); return }
     if (e.type === 'status') { setStatus(e); return }
-    handle(e, false);
+    if (e.type === 'pong') return;
+    handle(e);
   };
-  ws.onclose = () => {
-    if ($('#app').classList.contains('hidden')) { showLogin('Сервер недоступен. Если он спал, подожди минуту и попробуй ещё раз.'); return }
+  ws.onclose = ev => {
+    if (!session) return;
+    if (ev.code === 4003 || ev.code === 4001) { logoutLocal('Доступ закрыт. Войди заново.'); return }
+    if ($('#app').classList.contains('hidden')) { showAuth('Сервер недоступен. Если он спал, подожди минуту и попробуй снова.'); return }
     $('#pctext').textContent = 'нет связи с сервером…'; $('#pcdot').classList.remove('on');
     setTimeout(connect, Math.min(1000 * 2 ** retry++, 15000));
   };
 }
-
-function showLogin(err){ $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); $('#loginErr').textContent = err || ''; $('#go').disabled = false; $('#go').textContent = 'Войти' }
-
-$('#go').onclick = () => {
-  token = $('#tok').value.trim(); if (!token) return;
-  $('#go').disabled = true; $('#go').textContent = 'Подключаюсь… (сервер может просыпаться до минуты)'; $('#loginErr').textContent = '';
-  connect();
-};
-$('#tok').onkeydown = e => { if (e.key === 'Enter') $('#go').click() };
-
 function send(){
   if (busy) { sendJ({type:'stop'}); return }
   const t = $('#input').value.trim(); if (!t) return;
@@ -252,7 +399,7 @@ $('#input').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !matchMed
 function grow(){ const t = $('#input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 160) + 'px' }
 $('#input').oninput = grow;
 $('#auto').onchange = e => sendJ({type:'auto_approve', value: e.target.checked});
-$('#menuBtn').onclick = () => { if (confirm('Начать новый разговор? История будет очищена.')) sendJ({type:'reset'}) };
+$('#newBtn').onclick = () => { if (confirm('Начать новый разговор? История чата будет очищена (память останется).')) sendJ({type:'reset'}) };
 $('#viewer').onclick = () => $('#viewer').classList.add('hidden');
 $('#attach').onclick = () => $('#file').click();
 $('#file').onchange = async e => {
@@ -260,9 +407,8 @@ $('#file').onchange = async e => {
     const note = add('sys', '⏳ Загружаю ' + esc(f.name) + '…');
     const fd = new FormData(); fd.append('file', f);
     try {
-      const r = await fetch('/api/upload', {method:'POST', body:fd, headers:{Authorization:'Bearer ' + token}});
-      const j = await r.json();
-      note.remove();
+      const r = await fetch('/api/upload', {method:'POST', body:fd, headers:{Authorization:'Bearer ' + session}});
+      const j = await r.json(); note.remove();
       if (!r.ok) add('err', esc(f.name) + ': ' + esc(j.detail || r.status));
     } catch (err) { note.remove(); add('err', 'Не удалось загрузить ' + esc(f.name)) }
   }
@@ -270,13 +416,63 @@ $('#file').onchange = async e => {
 };
 setInterval(() => sendJ({type:'ping'}), 25000);
 
-// --- установка как приложения (телефон и ПК)
+/* ---------- кабинет ---------- */
+let keyShown = false, myKey = '';
+function renderCabStatic(){
+  if (!last) return;
+  $('#cAgent').innerHTML = last.agent && last.agent.online ? `<span class="tag ok">онлайн · ${esc(last.agent.host || '')}</span>` : '<span class="tag">не запущена</span>';
+  $('#docList').innerHTML = (last.docs || []).length ? last.docs.map(d => `<div class="item"><span class="grow">📄 ${esc(d)}</span><button class="x" data-doc="${esc(d)}" title="Удалить">✕</button></div>`).join('') : '<div class="muted" style="font-size:14px">Нет документов. Загрузи их скрепкой 📎 в чате.</div>';
+  $('#docList').querySelectorAll('[data-doc]').forEach(b => b.onclick = async () => { await api('/api/docs/' + encodeURIComponent(b.dataset.doc), {method:'DELETE'}) });
+}
+function renderKey(){ $('#cKey').textContent = keyShown ? myKey : myKey.slice(0, 6) + '••••••••••••••••' }
+async function loadMemory(){
+  const list = await api('/api/memory');
+  $('#memList').innerHTML = list.length ? list.map(m => `<div class="item"><span class="grow">${esc(m.text)}</span><button class="x" data-mem="${m.id}" title="Забыть">✕</button></div>`).join('') : '<div class="muted" style="font-size:14px">Пока пусто.</div>';
+  $('#memList').querySelectorAll('[data-mem]').forEach(b => b.onclick = async () => { await api('/api/memory/' + b.dataset.mem, {method:'DELETE'}); loadMemory() });
+}
+async function loadOwner(){
+  const inv = await api('/api/invites');
+  $('#invList').innerHTML = inv.length ? inv.map(i => `<div class="item"><span class="grow"><b style="font-family:ui-monospace,Consolas,monospace">${esc(i.code)}</b>${i.note ? ' · ' + esc(i.note) : ''}</span>
+    ${i.used_by ? `<span class="tag ok">${esc(i.used_by)}</span>` : `<button class="btn ghost sm" data-copy="${esc(i.code)}">Копировать</button><button class="x" data-inv="${esc(i.code)}" title="Удалить">✕</button>`}</div>`).join('') : '<div class="muted" style="font-size:14px">Кодов пока нет.</div>';
+  $('#invList').querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy(b.dataset.copy));
+  $('#invList').querySelectorAll('[data-inv]').forEach(b => b.onclick = async () => { await api('/api/invites/' + encodeURIComponent(b.dataset.inv), {method:'DELETE'}); loadOwner() });
+  const users = await api('/api/users');
+  $('#userList').innerHTML = users.map(u => `<div class="item"><span class="grow"><b>${esc(u.login)}</b> ${u.role === 'owner' ? '<span class="tag">владелец</span>' : ''} ${u.agent_online ? '<span class="tag ok">ПК</span>' : ''}<br><span class="muted" style="font-size:12.5px">сегодня ${u.used_today}${u.daily_limit ? ' из ' + u.daily_limit : ''}</span></span>
+    <input class="u-limit" type="number" min="0" value="${u.daily_limit}" data-lim="${u.id}" title="Лимит в день">
+    ${u.role === 'owner' ? '' : `<button class="btn ${u.blocked ? '' : 'ghost'} sm" data-block="${u.id}" data-val="${u.blocked ? 0 : 1}">${u.blocked ? 'Разблок.' : 'Блок'}</button>`}</div>`).join('');
+  $('#userList').querySelectorAll('[data-lim]').forEach(i => i.onchange = async () => { await api('/api/users/' + i.dataset.lim, {method:'PATCH', body: JSON.stringify({daily_limit: +i.value})}); toast('Лимит сохранён'); loadOwner() });
+  $('#userList').querySelectorAll('[data-block]').forEach(b => b.onclick = async () => { await api('/api/users/' + b.dataset.block, {method:'PATCH', body: JSON.stringify({blocked: b.dataset.val === '1'})}); loadOwner() });
+}
+async function openCab(){
+  $('#cab').classList.remove('hidden');
+  try {
+    const m = await api('/api/me');
+    me = m; myKey = m.agent_key; keyShown = false; renderKey();
+    $('#cLogin').textContent = m.login; $('#cRole').textContent = m.role === 'owner' ? 'владелец' : 'пользователь';
+    $('#ownerArea').classList.toggle('hidden', m.role !== 'owner');
+    renderCabStatic(); await loadMemory();
+    if (m.role === 'owner') await loadOwner();
+  } catch(e) { if (e.message !== '401') toast(e.message) }
+}
+$('#cabBtn').onclick = openCab;
+$('#limitLine').onclick = openCab;
+$('#cabClose').onclick = () => $('#cab').classList.add('hidden');
+$('#kShow').onclick = () => { keyShown = !keyShown; $('#kShow').textContent = keyShown ? 'Скрыть' : 'Показать'; renderKey() };
+$('#kCopy').onclick = () => copy(myKey);
+$('#kRotate').onclick = async () => {
+  if (!confirm('Создать новый ключ агента? Программа на ПК отключится, и в неё нужно будет вставить новый ключ.')) return;
+  const r = await api('/api/agent-key/rotate', {method:'POST'}); myKey = r.agent_key; keyShown = true; renderKey(); $('#kShow').textContent = 'Скрыть'; toast('Новый ключ создан');
+};
+$('#memAdd').onclick = async () => { const t = $('#memNew').value.trim(); if (!t) return; try { await api('/api/memory', {method:'POST', body: JSON.stringify({text:t})}); $('#memNew').value = ''; loadMemory() } catch(e) { toast(e.message) } };
+$('#memNew').onkeydown = e => { if (e.key === 'Enter') $('#memAdd').click() };
+$('#invNew').onclick = async () => { const r = await api('/api/invites', {method:'POST', body: JSON.stringify({note: $('#invNote').value})}); $('#invNote').value = ''; await loadOwner(); copy(r.code) };
+$('#pSave').onclick = async () => { try { await api('/api/password', {method:'POST', body: JSON.stringify({old: $('#pOld').value, new: $('#pNew').value})}); $('#pOld').value = $('#pNew').value = ''; toast('Пароль изменён') } catch(e) { toast(e.message) } };
+
+/* ---------- установка как приложения ---------- */
 let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#installBtn').classList.remove('hidden') });
 addEventListener('appinstalled', () => { installEvt = null; $('#installBtn').classList.add('hidden') });
-$('#installBtn').onclick = async () => {
-  if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('#installBtn').classList.add('hidden') }
-};
+$('#installBtn').onclick = async () => { if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('#installBtn').classList.add('hidden') } };
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 if (!standalone && /iphone|ipad/i.test(navigator.userAgent)) {
   $('#installBtn').classList.remove('hidden');
@@ -284,8 +480,10 @@ if (!standalone && /iphone|ipad/i.test(navigator.userAgent)) {
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
-const saved = store.get('akk_token');
-if (saved) { token = saved; $('#tok').value = saved; $('#go').click() }
+/* ---------- старт ---------- */
+store.set('akk_token', null);  // старый общий ключ больше не используется
+session = store.get('akk_session') || '';
+if (session) connect(); else showAuth();
 </script>
 </body>
 </html>

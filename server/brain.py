@@ -26,10 +26,40 @@ class VisionUnsupported(Exception):
     pass
 
 
+def parse_duration(v):
+    """'2m59.56s' / '7.66s' / '1h2m3s' / '120ms' -> секунды."""
+    if not v:
+        return None
+    total, num = 0.0, ""
+    i = 0
+    v = str(v).strip()
+    try:
+        return float(v)
+    except ValueError:
+        pass
+    while i < len(v):
+        c = v[i]
+        if c.isdigit() or c == ".":
+            num += c
+        else:
+            unit = c
+            if v[i:i + 2] == "ms":
+                unit, i = "ms", i + 1
+            mult = {"h": 3600, "m": 60, "s": 1, "ms": 0.001}.get(unit)
+            if mult is None or not num:
+                return None
+            total += float(num) * mult
+            num = ""
+        i += 1
+    return total
+
+
 class Brain:
     def __init__(self):
         self.model = None
         self.vision = False
+        # последние известные лимиты провайдера (из заголовков ответа Groq)
+        self.limits = {}
         self.client = httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20))
 
     def _headers(self):
@@ -70,6 +100,25 @@ class Brain:
             self.vision = any(h in self.model.lower() for h in VISION_HINTS)
         return self.model
 
+    def _read_limits(self, h):
+        def num(k):
+            try:
+                return int(float(h.get(k)))
+            except (TypeError, ValueError):
+                return None
+        lim = {
+            "requests_limit": num("x-ratelimit-limit-requests"),      # в сутки
+            "requests_left": num("x-ratelimit-remaining-requests"),
+            "requests_reset": parse_duration(h.get("x-ratelimit-reset-requests")),
+            "tokens_limit": num("x-ratelimit-limit-tokens"),          # в минуту
+            "tokens_left": num("x-ratelimit-remaining-tokens"),
+            "tokens_reset": parse_duration(h.get("x-ratelimit-reset-tokens")),
+        }
+        if any(v is not None for v in lim.values()):
+            import time as _t
+            lim["at"] = _t.time()
+            self.limits = lim
+
     async def chat(self, messages, tools):
         """Возвращает сообщение ассистента (dict с content и, возможно, tool_calls)."""
         await self.ensure_model()
@@ -86,6 +135,7 @@ class Brain:
                     await asyncio.sleep(3)
                     continue
                 raise BrainError(f"Модель не ответила: {e}")
+            self._read_limits(r.headers)
             if r.status_code == 429:
                 wait = r.headers.get("retry-after")
                 try:

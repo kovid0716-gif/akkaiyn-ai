@@ -65,7 +65,7 @@ def setup_dialog(cfg):
     e_srv = tk.Entry(root, width=46, bg=bg2, fg=fg, insertbackground=fg, relief="flat")
     e_srv.insert(0, cfg.get("server") or DEFAULT_SERVER)
     e_srv.grid(row=3, column=0, padx=18, pady=(0, 10), ipady=6)
-    tk.Label(root, text="Ключ доступа (AKKAIYN_TOKEN из Render)", fg=fg, bg="#0b0f17").grid(row=4, column=0, **pad)
+    tk.Label(root, text="Ключ агента (Личный кабинет → Мой компьютер)", fg=fg, bg="#0b0f17").grid(row=4, column=0, **pad)
     e_tok = tk.Entry(root, width=46, show="•", bg=bg2, fg=fg, insertbackground=fg, relief="flat")
     e_tok.insert(0, cfg.get("token", ""))
     e_tok.grid(row=5, column=0, padx=18, pady=(0, 10), ipady=6)
@@ -79,7 +79,7 @@ def setup_dialog(cfg):
     def ok():
         srv, tok = e_srv.get().strip(), e_tok.get().strip()
         if not srv or not tok:
-            messagebox.showwarning(APP_NAME, "Заполни адрес сервера и ключ доступа.")
+            messagebox.showwarning(APP_NAME, "Заполни адрес сервера и ключ агента.")
             return
         result.update(cfg, server=srv, token=tok, autostart=v_auto.get(), allow_commands=v_cmd.get())
         root.destroy()
@@ -203,7 +203,7 @@ def run_tray(cfg, agent):
                 except Exception:
                     pass
                 if st == "auth_failed":
-                    icon.notify("Сервер не принял ключ доступа. Открой «Настройки…».", "AKKAIYN AI")
+                    icon.notify("Сервер не принял ключ агента. Возьми новый в личном кабинете и открой «Настройки…».", "AKKAIYN AI")
                 last = st
             threading.Event().wait(1.5)
 

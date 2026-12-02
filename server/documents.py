@@ -2,9 +2,8 @@
 import io
 import re
 
-MAX_DOCS = 20
 MAX_CHARS = 400_000
-DOCS = {}  # имя -> список страниц (строк)
+# Документы хранятся по пользователям: функции получают словарь docs (имя -> список страниц).
 
 
 def extract(name, data):
@@ -39,21 +38,13 @@ def extract(name, data):
     return out
 
 
-def add(name, data):
-    pages = extract(name, data)
-    if name not in DOCS and len(DOCS) >= MAX_DOCS:
-        DOCS.pop(next(iter(DOCS)))
-    DOCS[name] = pages
-    return len(pages)
-
-
-def listing():
+def listing(DOCS):
     if not DOCS:
         return "Загруженных документов нет."
     return "\n".join(f"- {n} ({len(p)} стр./частей)" for n, p in DOCS.items())
 
 
-def _find(name):
+def _find(DOCS, name):
     if name in DOCS:
         return name
     low = (name or "").lower()
@@ -63,10 +54,10 @@ def _find(name):
     return None
 
 
-def read(name, start_page=1, count=5):
-    n = _find(name)
+def read(DOCS, name, start_page=1, count=5):
+    n = _find(DOCS, name)
     if not n:
-        return f"Документ «{name}» не найден. Есть:\n{listing()}"
+        return f"Документ «{name}» не найден. Есть:\n{listing(DOCS)}"
     pages = DOCS[n]
     start = max(1, int(start_page or 1))
     count = max(1, min(int(count or 5), 10))
@@ -80,11 +71,11 @@ def read(name, start_page=1, count=5):
     return body[:24000]
 
 
-def search(query, name=None):
+def search(DOCS, query, name=None):
     words = [w for w in re.findall(r"\w{3,}", (query or "").lower())]
     if not words:
         return "Пустой запрос."
-    names = [_find(name)] if name else list(DOCS)
+    names = [_find(DOCS, name)] if name else list(DOCS)
     hits = []
     for n in names:
         if not n:

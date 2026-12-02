@@ -60,7 +60,7 @@ def load_config():
         cfg["server"] = input("Адрес сервера AKKAIYN (например https://akkaiyn-ai.onrender.com): ").strip()
         changed = True
     if not cfg.get("token"):
-        cfg["token"] = getpass.getpass("Ключ доступа AKKAIYN_TOKEN (ввод скрыт): ").strip()
+        cfg["token"] = getpass.getpass("Ключ агента из личного кабинета (ввод скрыт): ").strip()
         changed = True
     cfg.setdefault("allow_commands", True)
     if changed:
@@ -455,7 +455,7 @@ async def main(cfg=None):
             delay = 3
             set_state("offline", "Связь закрыта сервером.")
         except PermissionError as e:
-            set_state("auth_failed", f"✕ {e}. Проверь ключ доступа.")
+            set_state("auth_failed", f"✕ {e}")
             return
         except (OSError, asyncio.TimeoutError, websockets.WebSocketException) as e:
             set_state("offline", f"Нет связи ({type(e).__name__}). Сервер мог уснуть — он просыпается до минуты.")
