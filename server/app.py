@@ -37,6 +37,24 @@ brain = Brain()
 @app.on_event("startup")
 async def startup():
     await db.run(db.init)
+    asyncio.create_task(keep_awake())
+
+
+async def keep_awake():
+    """Render засыпает после 15 минут без входящих запросов.
+    Сервер сам стучится на свой публичный адрес каждые 9 минут."""
+    import httpx
+    url = (os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("SELF_URL") or "").rstrip("/")
+    if not url:
+        return
+    await asyncio.sleep(30)
+    async with httpx.AsyncClient(timeout=30) as client:
+        while True:
+            try:
+                await client.get(url + "/health", headers={"User-Agent": "akkaiyn-keepalive"})
+            except Exception:
+                pass
+            await asyncio.sleep(9 * 60)
 
 
 # ---------------------------------------------------------------- состояние пользователя
