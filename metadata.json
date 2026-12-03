@@ -1,0 +1,6 @@
+{
+  "name": "AKKAIYN AI",
+  "description": "AKKAIYN AI — интеллектуальный помощник с чатами, памятью, документами, навыками, MCP-серверами и подключением локального ПК-агента.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
