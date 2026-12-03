@@ -10,6 +10,7 @@
   GEMINI_API_KEY    [GEMINI_MODEL]
   OPENROUTER_API_KEY [OPENROUTER_MODEL]
   NVIDIA_API_KEY    [NVIDIA_MODEL]       (build.nvidia.com)
+  OWN_LLM_URL / OWN_LLM_KEY             своя модель на HF Space, например https://alex-2023-akkaiyn-ai-server.hf.space
   LLM_ORDER=groq,cerebras,gemini,openrouter — свой порядок (необязательно)
 """
 import asyncio
@@ -110,6 +111,26 @@ class Provider:
         self.cool_until = max(self.cool_until, time.time() + max(5, seconds))
         self.last_error = why
 
+    async def _gradio_chat(self, body):
+        """Своя модель на HF Space (ZeroGPU пускает только Gradio API): /gradio_api/call/chat."""
+        import json as _json
+        r = await self.client.post(f"{self.base}/gradio_api/call/chat",
+                                   json={"data": [_json.dumps(body, ensure_ascii=False), self.key]})
+        if r.status_code >= 400:
+            return httpx.Response(503 if r.status_code >= 500 else r.status_code, text=r.text)
+        eid = r.json().get("event_id")
+        res = await self.client.get(f"{self.base}/gradio_api/call/chat/{eid}")
+        event, data = "", None
+        for line in res.text.splitlines():
+            if line.startswith("event:"):
+                event = line[6:].strip()
+            elif line.startswith("data:") and event == "complete":
+                data = line[5:].strip()
+        if data is None:
+            return httpx.Response(503, text="Space не ответил: " + res.text[-300:])
+        out = _json.loads(_json.loads(data)[0])
+        return httpx.Response(int(out.get("status", 500)), json=out.get("body") or {})
+
     def _headers(self):
         return {"Authorization": f"Bearer {self.key}", **self.extra_headers}
 
@@ -179,14 +200,26 @@ class Provider:
 
     async def chat(self, messages, tools):
         await self.ensure_model()
-        body = {"model": self.model, "messages": messages, "temperature": 0.3, "max_tokens": 2048}
+        clean = []
+        for m in messages:
+            if any(k.startswith("_") for k in m):
+                m = {k: v for k, v in m.items() if not k.startswith("_")}
+                rc = messages[len(clean)].get("_rc")
+                if rc and messages[len(clean)].get("_rc_by") == self.name:
+                    m["reasoning_content"] = rc
+            clean.append(m)
+        body = {"model": self.model, "messages": clean, "temperature": 0.3,
+                "max_tokens": getattr(self, "max_tokens", 2048)}
         if tools:
             body["tools"] = tools
             body["tool_choice"] = "auto"
         bad_tool_retry = False
         for attempt in range(3):
             try:
-                r = await self.client.post(f"{self.base}/chat/completions", json=body, headers=self._headers())
+                if getattr(self, "gradio", False):
+                    r = await self._gradio_chat(body)
+                else:
+                    r = await self.client.post(f"{self.base}/chat/completions", json=body, headers=self._headers())
             except httpx.HTTPError as e:
                 if attempt < 1:
                     await asyncio.sleep(2)
@@ -230,6 +263,9 @@ class Provider:
             except (ValueError, KeyError, IndexError):
                 raise BrainError(f"{self.name}: пустой ответ")
             out = {"role": "assistant", "content": THINK_RE.sub("", msg.get("content") or "").strip()}
+            if msg.get("tool_calls") and msg.get("reasoning_content"):
+                out["_rc"] = str(msg["reasoning_content"])[:6000]
+                out["_rc_by"] = self.name
             if msg.get("tool_calls"):
                 out["tool_calls"] = [
                     {"id": c.get("id") or f"call_{i}_{int(time.time() * 1000)}", "type": "function",
@@ -288,14 +324,26 @@ def build_providers():
         found["nvidia"] = Provider(
             "NVIDIA", env("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1"), env("NVIDIA_API_KEY"),
             env("NVIDIA_MODEL"), env("NVIDIA_VISION"),
-            prefer=("meta/llama-4-maverick", "qwen/qwen3-235b", "openai/gpt-oss-120b", "moonshotai/kimi-k2",
+            prefer=("mistral-large-4", "kimi-k3", "minimax-m3", "nemotron-3.5-super-vl", "step-5", "glm-5",
+                    "meta/llama-4-maverick", "qwen/qwen3-235b", "openai/gpt-oss-120b", "moonshotai/kimi-k2",
                     "deepseek-ai/deepseek-v3", "meta/llama-3.3-70b-instruct", "mistralai/mistral-medium"),
             skip=("reward", "safety", "nemoguard", "retriever", "rerank", "parse", "clip", "ocdr", "paddle",
                   "deplot", "kosmos", "fuyu", "neva", "vila", "cosmos", "esm", "genmol", "molmim", "diffdock",
-                  "nv-embed", "bge", "arctic-embed", "coder", "base", "chatqa", "translate", "detector"),
-            vision_hints=("llama-4", "vision", "-vl"),
+                  "nv-embed", "bge", "arctic-embed", "coder", "base", "chatqa", "translate", "detector",
+                  "flux", "wan2", "parakeet", "riva", "kumo", "pose", "proteina", "gliner", "ising"),
+            vision_hints=("llama-4", "vision", "-vl", "mistral-large-4", "minimax-m3", "step-5", "glm-5"),
             input_budget=int(env("NVIDIA_INPUT_BUDGET", "16000")))
-    order = [s.strip().lower() for s in env("LLM_ORDER", "groq,cerebras,gemini,nvidia,openrouter").split(",") if s.strip()]
+    if env("OWN_LLM_URL"):
+        # своя модель на Hugging Face Space (llama.cpp, CPU): без лимитов, но медленная — последний резерв
+        own = Provider(
+            "Своя модель", env("OWN_LLM_URL").rstrip("/").removesuffix("/chat/completions"),
+            env("OWN_LLM_KEY") or "none", env("OWN_LLM_MODEL", "own"), env("OWN_LLM_VISION", "0"),
+            input_budget=int(env("OWN_LLM_INPUT_BUDGET", "3500")))
+        own.client = httpx.AsyncClient(timeout=httpx.Timeout(900, connect=30))
+        own.max_tokens = int(env("OWN_LLM_MAX_TOKENS", "700"))
+        own.gradio = ".hf.space" in own.base and "/v1" not in own.base  # Space на ZeroGPU: через Gradio API
+        found["own"] = own
+    order = [s.strip().lower() for s in env("LLM_ORDER", "groq,cerebras,gemini,nvidia,openrouter,own").split(",") if s.strip()]
     out = [found[k] for k in order if k in found] + [p for k, p in found.items() if k not in order]
     return out
 
