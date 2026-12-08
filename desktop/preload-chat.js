@@ -8,5 +8,8 @@ if (ALLOWED.includes(location.origin)) {
     browser: open => ipcRenderer.send('chat', { action: 'browser', open }),
     setAgent: (server, key) => ipcRenderer.send('chat', { action: 'agent', server, key }),
     onBrowserOpen: cb => ipcRenderer.on('browser-open', (e, v) => cb(!!v)),
+    googleLogin: () => ipcRenderer.send('chat', { action: 'google' }),
+    onUpdateReady: cb => { ipcRenderer.on('update-ready', (e, v) => cb(v)); ipcRenderer.send('update', 'ask'); },
+    installUpdate: () => ipcRenderer.send('update', 'install'),
   });
 }

@@ -17,12 +17,30 @@
     "appId": "kz.ainexus.akkaiyn",
     "productName": "AKKAIYN AI",
     "artifactName": "AKKAIYN-Setup.${ext}",
-    "files": ["main.js", "preload-chat.js", "preload-ui.js", "ui.html", "package.json"],
-    "extraResources": [
-      { "from": "agent-bin", "to": "agent", "filter": ["**/*"] },
-      { "from": "../agent/icon-256.png", "to": "icon-256.png" }
+    "files": [
+      "main.js",
+      "preload-chat.js",
+      "preload-ui.js",
+      "ui.html",
+      "package.json"
     ],
-    "win": { "target": "nsis", "icon": "../agent/icon-256.png" },
+    "extraResources": [
+      {
+        "from": "agent-bin",
+        "to": "agent",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../agent/icon-256.png",
+        "to": "icon-256.png"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "../agent/icon-256.png"
+    },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
@@ -31,6 +49,15 @@
       "createStartMenuShortcut": true,
       "shortcutName": "AKKAIYN AI",
       "runAfterFinish": true
-    }
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/kovid0716-gif/akkaiyn-ai/releases/download/desktop-latest"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
   }
 }

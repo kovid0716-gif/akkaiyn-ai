@@ -8,6 +8,8 @@ const fs = require('fs');
 const http = require('http');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
+let autoUpdater = null;
+try { ({ autoUpdater } = require('electron-updater')); } catch (e) { /* в режиме разработки модуля может не быть */ }
 
 const SERVER = process.env.AKKAIYN_SERVER || 'https://akkaiyn-ai.onrender.com';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0';
@@ -143,7 +145,33 @@ ipcMain.on('chat', (e, m) => {
   if (e.sender !== chat.webContents) return;
   if (m.action === 'browser') setBrowser(m.open === undefined ? !browserOpen : m.open);
   if (m.action === 'agent' && m.key && m.server) startAgent({ server: m.server, token: m.key });
+  if (m.action === 'google') browserLogin();
 });
+
+// Вход через Google: Google запрещает входить во встроенных окнах, поэтому — через обычный браузер.
+let loginTimer = null;
+async function browserLogin() {
+  try {
+    const r = await fetch(SERVER + '/api/desktop-login/start', { method: 'POST' });
+    const { code, url } = await r.json();
+    await shell.openExternal(url);
+    clearInterval(loginTimer);
+    const t0 = Date.now();
+    loginTimer = setInterval(async () => {
+      if (Date.now() - t0 > 10 * 60 * 1000) { clearInterval(loginTimer); return; }
+      try {
+        const p = await (await fetch(SERVER + '/api/desktop-login/poll?code=' + encodeURIComponent(code))).json();
+        if (p.ready && p.token) {
+          clearInterval(loginTimer);
+          await chat.webContents.executeJavaScript(`localStorage.setItem('akk_session', ${JSON.stringify(p.token)}); location.reload()`);
+          if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+        }
+      } catch (e) { /* сервер просыпается — пробуем дальше */ }
+    }, 2000);
+  } catch (e) {
+    chat.webContents.executeJavaScript(`toast && toast('Не удалось начать вход: сервер не отвечает, попробуй через минуту')`).catch(() => {});
+  }
+}
 
 // ------------------------------------------------------------------ инструменты ИИ для браузера
 const READ_JS = `(() => {
@@ -298,6 +326,27 @@ function startAgent(cfg) {
 
 function stopAgent() { if (agentProc) { try { agentProc.kill(); } catch (e) {} agentProc = null; } }
 
+// ------------------------------------------------------------------ облачные обновления
+// Новая версия скачивается в фоне с GitHub (desktop-latest) и ставится при перезапуске.
+let updateReady = null;
+function setupUpdates() {
+  if (!app.isPackaged || !autoUpdater) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('update-downloaded', info => {
+    updateReady = info.version;
+    if (chat) chat.webContents.send('update-ready', info.version);
+  });
+  autoUpdater.on('error', e => console.log('обновление:', e && e.message));
+  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  setTimeout(check, 10000);
+  setInterval(check, 30 * 60 * 1000);
+}
+ipcMain.on('update', (e, m) => {
+  if (m === 'install' && updateReady && autoUpdater) { stopAgent(); autoUpdater.quitAndInstall(true, true); }
+  if (m === 'ask' && updateReady && chat) chat.webContents.send('update-ready', updateReady);
+});
+
 // ------------------------------------------------------------------ запуск
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(async () => {
@@ -306,6 +355,7 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(['media', 'notifications', 'clipboard-sanitized-write'].includes(perm)));
   await startControlServer();
   createWindow();
+  setupUpdates();
 });
 app.on('window-all-closed', () => { stopAgent(); app.quit(); });
 app.on('before-quit', stopAgent);
