@@ -1,0 +1,77 @@
+name: Сборка приложения AKKAIYN AI (Android)
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/build-android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Значки
+        run: |
+          pip install pillow
+          python android/make_icons.py
+
+      - name: Ключ подписи
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > android/app/release.jks
+            echo "KEYSTORE_PASS=$KS_PASS" >> $GITHUB_ENV
+            echo "KEY_NOTE=постоянный ключ из секретов GitHub" >> $GITHUB_ENV
+          else
+            PASS=$(openssl rand -hex 16)
+            keytool -genkeypair -v -keystore android/app/release.jks -alias akkaiyn -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "$PASS" -dname "CN=AKKAIYN AI, O=AI NEXUS TECHNOLOGY, C=KZ"
+            echo "KEYSTORE_PASS=$PASS" >> $GITHUB_ENV
+            echo "KEY_NOTE=временный ключ (для обновления удали старую версию приложения)" >> $GITHUB_ENV
+          fi
+          FP=$(keytool -list -v -keystore android/app/release.jks -storepass "$(grep KEYSTORE_PASS $GITHUB_ENV | tail -1 | cut -d= -f2)" -alias akkaiyn | grep 'SHA256:' | head -1 | sed 's/.*SHA256: //')
+          echo "CERT_SHA256=$FP" >> $GITHUB_ENV
+          echo "Отпечаток ключа: $FP"
+
+      - name: Сборка APK
+        working-directory: android
+        env:
+          KEYSTORE_FILE: release.jks
+          VERSION_CODE: ${{ github.run_number }}
+        run: gradle assembleRelease --no-daemon
+
+      - name: Имя файла
+        run: cp android/app/build/outputs/apk/release/app-release.apk AKKAIYN.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AKKAIYN-android
+          path: AKKAIYN.apk
+
+      - name: Публикация в Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: Приложение AKKAIYN AI для Android
+          body: |
+            Скачай **AKKAIYN.apk** на телефон и открой. Android попросит разрешить установку из этого источника — разреши.
+            Внутри: чат, голос, камера, уведомления, управление компьютером с телефона.
+            Подпись: ${{ env.KEY_NOTE }}. Отпечаток SHA-256: `${{ env.CERT_SHA256 }}`
+          files: AKKAIYN.apk
+          make_latest: false
