@@ -1,6 +1,6 @@
 // AKKAIYN AI — service worker: делает панель устанавливаемым приложением
 // и показывает экран-заглушку, если нет интернета.
-const CACHE = 'akkaiyn-v4';
+const CACHE = 'akkaiyn-v5';
 const SHELL = ['/', '/icon.svg', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', e => {
