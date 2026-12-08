@@ -427,6 +427,24 @@ def t_ui(a):
         c.close()
 
 
+def _embedded(name):
+    """В приложении AKKAIYN AI браузер настоящий (Electron): команды уходят туда."""
+    def run(a):
+        body = json.dumps({"tool": name, "args": a or {}}).encode()
+        req = urllib.request.Request(os.environ["AKKAIYN_EMBED_URL"] + "/tool", data=body, method="POST",
+                                     headers={"Content-Type": "application/json",
+                                              "X-Akkaiyn-Token": os.environ.get("AKKAIYN_EMBED_TOKEN", "")})
+        with urllib.request.urlopen(req, timeout=90) as r:
+            out = json.loads(r.read())
+        if not out.get("ok"):
+            raise RuntimeError(out.get("result", "ошибка браузера"))
+        return (out["result"], out["image"]) if out.get("image") else out["result"]
+    return run
+
+
 TOOLS = {"browser_ui": t_ui, "browser_open": t_open, "browser_read": t_read, "browser_click": t_click, "browser_type": t_type,
          "browser_scroll": t_scroll, "browser_back": t_back, "browser_tabs": t_tabs, "browser_switch": t_switch,
          "browser_close": t_close, "browser_screenshot": t_shot}
+
+if os.environ.get("AKKAIYN_EMBED_URL"):
+    TOOLS = {k: _embedded(k) for k in TOOLS}

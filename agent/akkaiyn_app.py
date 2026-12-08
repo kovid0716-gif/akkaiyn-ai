@@ -234,6 +234,15 @@ def main():
     if "--selftest" in sys.argv:
         selftest()
         return
+    if "--embedded" in sys.argv:
+        # внутри приложения AKKAIYN AI (Electron): без трея и окон, настройки — из переменных окружения
+        log_to_file()
+        cfg = {**read_config(), "server": os.environ.get("AKKAIYN_SERVER") or DEFAULT_SERVER,
+               "token": os.environ.get("AKKAIYN_KEY", "")}
+        import agent
+        agent.CONFIG_FILE = CONFIG
+        asyncio.run(agent.main(cfg))
+        return
     if FROZEN or "--tray" in sys.argv:
         log_to_file()
     if not single_instance():
