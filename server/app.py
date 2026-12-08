@@ -1024,6 +1024,15 @@ async def index():
     return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/.well-known/assetlinks.json")
+async def assetlinks():
+    """Связь сайта с приложением Android: тогда приложение открывается без адресной строки."""
+    fps = [f.strip().upper() for f in os.environ.get("ANDROID_CERT_SHA256", "").split(",") if f.strip()]
+    return JSONResponse([{"relation": ["delegate_permission/common.handle_all_urls"],
+                          "target": {"namespace": "android_app", "package_name": "kz.ainexus.akkaiyn",
+                                     "sha256_cert_fingerprints": fps}}] if fps else [])
+
+
 @app.get("/manifest.webmanifest")
 async def manifest():
     return JSONResponse({
