@@ -86,6 +86,7 @@ class UserState:
         self.busy = False
         self.stop = False
         self.docs = {}
+        self.pending_docs = {}   # загружены, но ещё не отправлены в чат
         self.loaded = False
         self.chat_id = None
         self.chats = []
@@ -105,11 +106,36 @@ def chat_title(text):
     return (cut if len(cut) > 20 else t[:42]) + "…"
 
 
+DOC_MARK = "\n\n[Прикреплённые файлы: "
+CONT_MARK = "[Продолжение чата «"
+
+
+def split_docs(text):
+    """Текст сообщения → (текст без служебной пометки, список файлов)."""
+    if DOC_MARK not in text:
+        return text, []
+    t, tail = text.split(DOC_MARK, 1)
+    names = tail.split(" — ", 1)[0].rstrip("]")
+    return t, [n for n in names.split(" | ") if n]
+
+
 def feed_from(history):
-    return [{"type": "user" if m["role"] == "user" else "assistant", "text": m["content"]}
-            for m in history
-            if isinstance(m.get("content"), str) and m["content"] and m["role"] in ("user", "assistant")
-            and not m.get("tool_calls") and not m["content"].startswith("[")]
+    out = []
+    for m in history:
+        c = m.get("content")
+        if not (isinstance(c, str) and c and m["role"] in ("user", "assistant")) or m.get("tool_calls"):
+            continue
+        if m["role"] == "user" and c.startswith(CONT_MARK):
+            out.append({"type": "sys", "text": "Продолжение чата «" + c[len(CONT_MARK):].split("»", 1)[0] + "»: контекст и документы перенесены"})
+            continue
+        if c.startswith("["):
+            continue
+        if m["role"] == "user":
+            t, docs = split_docs(c)
+            out.append({"type": "user", "text": t, "docs": docs} if docs else {"type": "user", "text": t})
+        else:
+            out.append({"type": "assistant", "text": c})
+    return out
 
 
 async def load_chat(st, cid):
@@ -119,6 +145,42 @@ async def load_chat(st, cid):
     while st.history and st.history[0].get("role") != "user":
         st.history.pop(0)
     st.feed = feed_from(st.history)
+    st.docs = await db.run(db.cdoc_all, st.uid, cid)
+
+
+async def continue_chat(st):
+    """Новый чат с кратким контекстом прошлого и теми же документами."""
+    old = await db.run(db.chat_get, st.uid, st.chat_id)
+    title = (old or {}).get("title") or "чат"
+    lines = []
+    for m in st.history:
+        c = m.get("content")
+        if not isinstance(c, str) or not c or m.get("tool_calls") or m["role"] not in ("user", "assistant"):
+            continue
+        if c.startswith(CONT_MARK):
+            lines.append(c[:3000])
+            continue
+        if c.startswith("["):
+            continue
+        t, d = split_docs(c)
+        who = "Пользователь" if m["role"] == "user" else "AKKAIYN"
+        t = " ".join(t.split())
+        lines.append(f"{who}: {t[:700] + ('…' if len(t) > 700 else '')}" + (f" (файлы: {', '.join(d)})" if d else ""))
+    ctx = "\n".join(lines[-16:])[-6000:]
+    docs = dict(st.docs)
+    cid = await db.run(db.chat_create, st.uid, chat_title(title + " (продолжение)"))
+    for n, pages in docs.items():
+        await db.run(db.cdoc_save, st.uid, cid, n, pages)
+    await refresh_chats(st)
+    await load_chat(st, cid)
+    seed_u = {"role": "user", "content": CONT_MARK + title + "». Вот о чём говорили раньше:\n" + ctx
+              + ("\nДокументы чата: " + ", ".join(docs) + "." if docs else "") + "]"}
+    seed_a = {"role": "assistant", "content": "[Понял, продолжаю с учётом прошлого разговора.]"}
+    for m in (seed_u, seed_a):
+        st.history.append(m)
+        await db.run(db.add_message, st.uid, m, cid)
+    st.feed = feed_from(st.history)
+    await replay(st)
 
 
 async def refresh_chats(st):
@@ -135,7 +197,6 @@ async def state_for(user):
     if not st:
         st = STATES[user["id"]] = UserState(user)
     if not st.loaded:
-        st.docs = await db.run(db.doc_all, st.uid)
         await refresh_chats(st)
         await load_chat(st, st.chats[0]["id"] if st.chats else None)
         st.loaded = True
@@ -335,13 +396,51 @@ def describe(tool, a):
         {k: v for k, v in a.items() if not k.startswith("_")}, ensure_ascii=False, indent=1)[:600]) if tool.startswith("mcp_") else tool)()
 
 
+IMG_SPACE = (os.environ.get("IMG_SPACE_URL") or os.environ.get("OWN_LLM_URL") or "").rstrip("/").removesuffix("/v1")
+HF_TOKEN = os.environ.get("HF_TOKEN", "").strip()  # необязательно: больше квоты ZeroGPU
+
+
+async def own_image(prompt, w, h):
+    """Своя модель картинок (Z-Image-Turbo на нашем HF Space, без водяных знаков)."""
+    import json as _json
+    if ".hf.space" not in IMG_SPACE:
+        return None, "своя модель картинок не настроена"
+    headers = {"Authorization": f"Bearer {HF_TOKEN}"} if HF_TOKEN else {}
+    key = os.environ.get("OWN_LLM_KEY", "")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(240, connect=20), headers=headers) as c:
+            r = await c.post(f"{IMG_SPACE}/gradio_api/call/image", json={"data": [prompt, f"{w}x{h}", key]})
+            if r.status_code >= 400:
+                return None, f"Space {r.status_code}"
+            res = await c.get(f"{IMG_SPACE}/gradio_api/call/image/{r.json().get('event_id')}")
+    except Exception as e:
+        return None, f"{type(e).__name__}"
+    event, data = "", None
+    for line in res.text.splitlines():
+        if line.startswith("event:"):
+            event = line[6:].strip()
+        elif line.startswith("data:") and event == "complete":
+            data = line[5:].strip()
+    if data is None:
+        return None, "Space: " + res.text[-200:]
+    out = _json.loads(_json.loads(data)[0])
+    if out.get("status") != 200:
+        return None, str(out.get("error", "ошибка"))[:200]
+    return out["image"], "ok"
+
+
 async def generate_image(prompt, width=1024, height=1024):
-    """Картинка через Pollinations (FLUX). Без ключа — не чаще раза в 15 секунд."""
+    """Картинка: своя модель на Space; Pollinations — только если задан POLLINATIONS_KEY."""
     import base64
     from urllib.parse import quote
     prompt = str(prompt).strip()[:1500]
     if not prompt:
         return None, "Ошибка: пустое описание."
+    b64, err = await own_image(prompt, max(512, min(int(width or 1024), 1536)), max(512, min(int(height or 1024), 1536)))
+    if b64:
+        return b64, "ok"
+    if not IMG_KEY:
+        return None, f"Ошибка генерации картинки ({err}). Попробуй ещё раз через минуту."
     w = max(256, min(int(width or 1024), 1536))
     h = max(256, min(int(height or 1024), 1536))
     seed = secrets.randbelow(10 ** 9)
@@ -971,21 +1070,18 @@ async def upload(file: UploadFile = File(...), authorization: str = Header("")):
         pages = await asyncio.to_thread(documents.extract, name, data)
     except Exception as e:
         raise HTTPException(400, str(e))
-    await db.run(db.doc_save, user["id"], name, pages)
     st = await state_for(user)
-    st.docs = await db.run(db.doc_all, user["id"])
-    await send(st, {"type": "doc", "name": name, "pages": len(pages)})
-    await send_status(st)
+    st.pending_docs[name] = pages
+    while len(st.pending_docs) > 5:
+        st.pending_docs.pop(next(iter(st.pending_docs)))
     return {"ok": True, "name": name, "pages": len(pages)}
 
 
 @app.delete("/api/docs/{name}")
 async def doc_del(name: str, authorization: str = Header("")):
     user = await current_user(authorization)
-    await db.run(db.doc_delete, user["id"], name)
     st = await state_for(user)
-    st.docs.pop(name, None)
-    await send_status(st)
+    st.pending_docs.pop(name, None)
     return {"ok": True}
 
 
@@ -1212,7 +1308,8 @@ async def ws_panel(ws: WebSocket):
                 text = str(msg.get("text", "")).strip()[:8000]
                 images = [str(b) for b in (msg.get("images") or []) if isinstance(b, str)][:4]
                 images = [b.split(",", 1)[-1] for b in images if 100 < len(b) < 3_500_000]
-                if not text and not images:
+                docs = [n for n in (msg.get("docs") or []) if isinstance(n, str) and n in st.pending_docs][:5]
+                if not text and not images and not docs:
                     continue
                 if st.busy:
                     await ws.send_json({"type": "error", "text": "Подожди, AKKAIYN ещё выполняет прошлую задачу (или нажми «Стоп»)."})
@@ -1230,9 +1327,20 @@ async def ws_panel(ws: WebSocket):
                 if images and not brain.vision:
                     await ws.send_json({"type": "error", "text": "Текущая модель не умеет смотреть фото. Отправь текстом или задай LLM_MODEL со зрением."})
                     continue
-                text = text or "Что на этом фото?"
-                await send(st, {"type": "user", "text": text, "images": images})
-                asyncio.create_task(run_turn(st, text, images))
+                text = text or ("Что на этом фото?" if images else "Разбери этот документ.")
+                model_text = text
+                if docs:
+                    if st.chat_id is None:
+                        st.chat_id = await db.run(db.chat_create, st.uid, chat_title(text if msg.get("text") else docs[0]))
+                        await refresh_chats(st)
+                        await send(st, chats_event(st), keep=False)
+                    for n in docs:
+                        pages = st.pending_docs.pop(n)
+                        await db.run(db.cdoc_save, st.uid, st.chat_id, n, pages)
+                        st.docs[n] = pages
+                    model_text = text + DOC_MARK + " | ".join(docs) + " — читай через read_document/search_documents]"
+                await send(st, {"type": "user", "text": text, "images": images, "docs": docs})
+                asyncio.create_task(run_turn(st, model_text, images))
             elif kind == "confirm_reply":
                 fut = st.confirms.get(msg.get("id"))
                 if msg.get("always"):
@@ -1250,6 +1358,15 @@ async def ws_panel(ws: WebSocket):
                 for fut in st.confirms.values():
                     if not fut.done():
                         fut.set_result(False)
+            elif kind == "continue_chat":
+                if st.busy:
+                    await ws.send_json({"type": "error", "text": "Подожди, пока AKKAIYN закончит, или нажми «Стоп»."})
+                    continue
+                if not st.chat_id:
+                    continue
+                await continue_chat(st)
+                await send(st, chats_event(st), keep=False)
+                await send_status(st)
             elif kind in ("reset", "new_chat", "open_chat", "delete_chat", "rename_chat"):
                 cid = msg.get("id")
                 try:
