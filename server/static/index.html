@@ -266,6 +266,10 @@ details summary{cursor:pointer}
     <div class="field hidden" id="inviteBox"><label id="inviteLabel">Код приглашения</label><input id="aInvite" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
     <div id="authErr"></div>
     <button class="btn" id="authGo" style="width:100%;padding:12px">Войти</button>
+    <div id="gBox" class="hidden" style="margin-top:14px">
+      <div class="muted" style="font-size:12.5px;text-align:center;margin-bottom:10px">или</div>
+      <div id="gBtn" style="display:flex;justify-content:center;min-height:44px"></div>
+    </div>
     <p class="muted" id="authHint" style="font-size:13px;margin:14px 0 0;text-align:center"></p>
   </div>
 </div>
@@ -325,6 +329,8 @@ details summary{cursor:pointer}
 
   <div class="sec">
     <div class="kv"><div style="display:flex;align-items:center;gap:12px"><span class="ava" id="cAva" style="width:40px;height:40px;font-size:16px">?</span><div><b id="cLogin" style="font-size:16px"></b><br><span class="tag" id="cRole"></span></div></div><button class="btn ghost sm" id="logout">Выйти</button></div>
+    <div class="kv" id="gLinkRow" style="margin-top:10px"><span>Вход через Google</span><span id="gLinkState" class="muted">—</span></div>
+    <div id="gLinkBtn" style="margin-top:8px"></div>
     <details style="margin-top:14px"><summary class="muted" style="font-size:14px">Сменить пароль</summary>
       <div class="field" style="margin-top:10px"><input id="pOld" type="password" placeholder="Старый пароль" autocomplete="current-password"></div>
       <div class="field"><input id="pNew" type="password" placeholder="Новый пароль (от 6 символов)" autocomplete="new-password"></div>
@@ -456,7 +462,47 @@ async function api(path, opts = {}){
 function fmtLeft(sec){ if (sec == null) return ''; sec = Math.round(sec); if (sec < 60) return sec + ' с'; if (sec < 3600) return Math.round(sec/60) + ' мин'; return Math.floor(sec/3600) + ' ч ' + Math.round(sec%3600/60) + ' мин' }
 
 /* ---------- вход / регистрация ---------- */
-let openSignup = false;
+let openSignup = false, googleId = '', gsiLoading = null;
+/* ---------- вход через Google (Google Identity Services) ---------- */
+function loadGsi(){
+  if (window.google && google.accounts) return Promise.resolve();
+  if (!gsiLoading) gsiLoading = new Promise((ok, bad) => {
+    const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+    sc.onload = ok; sc.onerror = () => { gsiLoading = null; bad(new Error('Google недоступен')) }; document.head.appendChild(sc);
+  });
+  return gsiLoading;
+}
+let gsiHandler = null;
+async function initGoogle(){
+  if (!googleId || needsOwner) { $('#gBox').classList.add('hidden'); return }
+  try { await loadGsi() } catch(e) { return }
+  google.accounts.id.initialize({client_id: googleId, callback: r => gsiHandler && gsiHandler(r.credential), ux_mode: 'popup', auto_select: false});
+  gsiHandler = googleAuth;
+  $('#gBox').classList.remove('hidden'); $('#gBtn').innerHTML = '';
+  google.accounts.id.renderButton($('#gBtn'), {theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', locale: 'ru', width: 280});
+}
+async function googleAuth(credential){
+  $('#authErr').textContent = '';
+  try {
+    const r = await fetch('/api/google', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({credential, invite: $('#aInvite').value.trim()})});
+    const j = await r.json();
+    if (!r.ok) { if (r.status === 403 && /приглашени/.test(j.detail || '')) setMode('reg'); throw new Error(j.detail || 'Ошибка') }
+    session = j.token; store.set('akk_session', session); $('#aInvite').value = '';
+    connect();
+  } catch(e) { $('#authErr').textContent = e.message === 'Failed to fetch' ? 'Сервер недоступен (может просыпаться до минуты).' : e.message }
+}
+async function renderGoogleLink(m){
+  $('#gLinkState').textContent = m.google_email ? m.google_email : (googleId ? 'не привязан' : 'не настроен');
+  $('#gLinkBtn').innerHTML = '';
+  if (!googleId || m.google_email) return;
+  try { await loadGsi() } catch(e) { return }
+  google.accounts.id.initialize({client_id: googleId, callback: r => gsiHandler && gsiHandler(r.credential), ux_mode: 'popup', auto_select: false});
+  gsiHandler = async cred => {
+    try { const j = await api('/api/google/link', {method:'POST', body: JSON.stringify({credential: cred})}); toast('Google привязан: ' + j.email); openCab() }
+    catch(e) { toast(e.message) }
+  };
+  google.accounts.id.renderButton($('#gLinkBtn'), {theme: 'outline', size: 'medium', shape: 'pill', text: 'signin_with', locale: 'ru'});
+}
 function setMode(m){
   mode = m;
   $('#tabLogin').classList.toggle('on', m === 'login'); $('#tabReg').classList.toggle('on', m === 'reg');
@@ -487,7 +533,7 @@ $('#authGo').onclick = doAuth;
 function showAuth(msg){
   $('#app').classList.add('hidden'); $('#cab').classList.add('hidden'); $('#auth').classList.remove('hidden');
   $('#authErr').textContent = msg || '';
-  fetch('/api/setup').then(r => r.json()).then(j => { needsOwner = j.needs_owner; openSignup = !!j.open_signup; setMode(needsOwner ? 'reg' : mode) }).catch(() => {});
+  fetch('/api/setup').then(r => r.json()).then(j => { needsOwner = j.needs_owner; openSignup = !!j.open_signup; googleId = j.google_client_id || ''; setMode(needsOwner ? 'reg' : mode); initGoogle() }).catch(() => {});
 }
 function logoutLocal(msg){
   session = ''; store.set('akk_session', null); if (ws) { ws.onclose = null; ws.close() }
@@ -939,6 +985,8 @@ async function openCab(){
     const m = await api('/api/me');
     setMe(m); myKey = m.agent_key; keyShown = false; renderKey();
     $('#cLogin').textContent = m.login; $('#cRole').textContent = m.role === 'owner' ? 'владелец' : 'пользователь';
+    if (!googleId) { try { googleId = (await (await fetch('/api/setup')).json()).google_client_id || '' } catch(e) {} }
+    renderGoogleLink(m);
     $('#ownerArea').classList.toggle('hidden', m.role !== 'owner');
     renderCabStatic(); await loadMemory();
     if (m.role === 'owner') await loadOwner();
