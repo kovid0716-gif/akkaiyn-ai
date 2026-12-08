@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS usage (user_id INTEGER NOT NULL, day TEXT NOT NULL, c
 CREATE TABLE IF NOT EXISTS chats (id {pk}, user_id INTEGER NOT NULL, title TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, updated_at DOUBLE PRECISION NOT NULL);
 CREATE INDEX IF NOT EXISTS chats_user ON chats(user_id, updated_at);
 CREATE TABLE IF NOT EXISTS docs (user_id INTEGER NOT NULL, name TEXT NOT NULL, pages TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, PRIMARY KEY(user_id, name));
+CREATE TABLE IF NOT EXISTS chat_docs (user_id INTEGER NOT NULL, chat_id INTEGER NOT NULL, name TEXT NOT NULL, pages TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, PRIMARY KEY(user_id, chat_id, name));
 """
 
 
@@ -271,6 +272,7 @@ def chat_rename(uid, cid, title):
 
 def chat_delete(uid, cid):
     q("DELETE FROM messages WHERE user_id=%s AND chat_id=%s", (uid, cid))
+    q("DELETE FROM chat_docs WHERE user_id=%s AND chat_id=%s", (uid, cid))
     q("DELETE FROM chats WHERE user_id=%s AND id=%s", (uid, cid))
 
 
@@ -337,3 +339,17 @@ def doc_all(uid):
 
 def doc_delete(uid, name):
     q("DELETE FROM docs WHERE user_id=%s AND name=%s", (uid, name))
+
+
+# ---------------------------------------------------------------- документы чата (память только внутри чата)
+def cdoc_save(uid, cid, name, pages):
+    q("DELETE FROM chat_docs WHERE user_id=%s AND chat_id=%s AND name=%s", (uid, cid, name))
+    q("INSERT INTO chat_docs (user_id, chat_id, name, pages, created_at) VALUES (%s,%s,%s,%s,%s)",
+      (uid, cid, name, json.dumps(pages, ensure_ascii=False), time.time()))
+
+
+def cdoc_all(uid, cid):
+    if not cid:
+        return {}
+    return {r["name"]: json.loads(r["pages"]) for r in q(
+        "SELECT name, pages FROM chat_docs WHERE user_id=%s AND chat_id=%s ORDER BY created_at", (uid, cid), many=True)}
