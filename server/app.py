@@ -26,6 +26,8 @@ from brain import Brain, BrainError, LimitError, TooLarge, VisionUnsupported
 VERSION = "2.2.0"
 SETUP_TOKEN = os.environ.get("AKKAIYN_TOKEN", "").strip()   # только для создания аккаунта владельца
 DEFAULT_LIMIT = int(os.environ.get("USER_DAILY_LIMIT", "100"))
+OPEN_SIGNUP = os.environ.get("OPEN_SIGNUP", "0").lower() in ("1", "true", "yes", "on")  # бета: регистрация без кода
+BETA_LIMIT = int(os.environ.get("BETA_DAILY_LIMIT", str(DEFAULT_LIMIT)))
 STATIC = Path(__file__).parent / "static"
 MAX_STEPS = int(os.environ.get("AKKAIYN_MAX_STEPS", "15"))
 MAX_UPLOAD = 15 * 1024 * 1024
@@ -672,12 +674,12 @@ async def health():
 # ---------------------------------------------------------------- аккаунты
 @app.get("/api/setup")
 async def setup_info():
-    return {"needs_owner": (await db.run(db.count_owners)) == 0}
+    return {"needs_owner": (await db.run(db.count_owners)) == 0, "open_signup": OPEN_SIGNUP}
 
 
 @app.post("/api/register")
 async def register(request: Request, data: dict = Body(...)):
-    throttle("reg:" + (request.client.host if request.client else "?"), limit=6)
+    throttle("reg:" + (request.client.host if request.client else "?"), limit=4, window=3600)
     login = str(data.get("login", "")).strip()
     password = str(data.get("password", ""))
     invite = str(data.get("invite", "")).strip()
@@ -693,11 +695,12 @@ async def register(request: Request, data: dict = Body(...)):
             raise HTTPException(403, "Первым регистрируется владелец: нужен ключ AKKAIYN_TOKEN из Render.")
         user = await db.run(db.create_user, login, password, "owner", 0)
     else:
-        inv = await db.run(db.take_invite, invite)
-        if not inv:
+        inv = await db.run(db.take_invite, invite) if invite else None
+        if not inv and not OPEN_SIGNUP:
             raise HTTPException(403, "Код приглашения не подходит или уже использован.")
-        user = await db.run(db.create_user, login, password, "user", DEFAULT_LIMIT)
-        await db.run(db.mark_invite, invite, user["id"])
+        user = await db.run(db.create_user, login, password, "user", DEFAULT_LIMIT if inv else BETA_LIMIT)
+        if inv:
+            await db.run(db.mark_invite, invite, user["id"])
     token = await db.run(db.new_session, user["id"])
     return {"token": token, "user": public_user(user)}
 
