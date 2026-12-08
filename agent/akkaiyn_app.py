@@ -132,7 +132,7 @@ def open_panel(server):
                  str(Path(os.environ.get("LOCALAPPDATA", "")) / r"Google\Chrome\Application\chrome.exe")]
         for exe in cands:
             if exe and Path(exe).exists():
-                subprocess.Popen([exe, f"--app={url}", "--window-size=460,820"], creationflags=0x08000000)
+                subprocess.Popen([exe, f"--app={url}", "--window-size=1200,820"], creationflags=0x08000000)
                 return
     webbrowser.open(url)
 
