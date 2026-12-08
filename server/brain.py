@@ -339,7 +339,7 @@ def build_providers():
         own = Provider(
             "AKKAIYN", own_url.rstrip("/").removesuffix("/chat/completions"),
             env("OWN_LLM_KEY") or "none", env("OWN_LLM_MODEL", "own"), env("OWN_LLM_VISION", "1"),
-            input_budget=int(env("OWN_LLM_INPUT_BUDGET", "6000")))
+            input_budget=int(env("OWN_LLM_INPUT_BUDGET", "9000")))
         own.client = httpx.AsyncClient(timeout=httpx.Timeout(900, connect=30))
         own.max_tokens = int(env("OWN_LLM_MAX_TOKENS", "700"))
         own.gradio = ".hf.space" in own.base and "/v1" not in own.base  # Space на ZeroGPU: через Gradio API
