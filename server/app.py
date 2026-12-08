@@ -87,7 +87,8 @@ class UserState:
         self.stop = False
         self.docs = {}
         self.pending_docs = {}
-        self.browser = None        # последний вид браузера AKKAIYN (для панели)   # загружены, но ещё не отправлены в чат
+        self.browser = None        # последний вид браузера AKKAIYN (для панели)
+        self.browser_lock = asyncio.Lock()   # загружены, но ещё не отправлены в чат
         self.loaded = False
         self.chat_id = None
         self.chats = []
@@ -547,9 +548,18 @@ async def generate_image(prompt, width=1024, height=1024):
     prompt = str(prompt).strip()[:1500]
     if not prompt:
         return None, "Ошибка: пустое описание."
-    b64, err = await own_image(prompt, max(512, min(int(width or 1024), 1536)), max(512, min(int(height or 1024), 1536)))
+    w, h = max(512, min(int(width or 1024), 1536)), max(512, min(int(height or 1024), 1536))
+    b64, err = await own_image(prompt, w, h)
+    if not b64 and re.search(r"no gpu|gpu was|busy|queue", str(err), re.I):
+        await asyncio.sleep(6)  # видеокарта занята — одна повторная попытка
+        b64, err = await own_image(prompt, w, h)
     if b64:
         return b64, "ok"
+    log_line = f"картинка не нарисована: {err}"
+    print("AKKAIYN:", log_line, flush=True)
+    if re.search(r"quota", str(err), re.I):
+        err = ("закончилась бесплатная квота видеокарты Hugging Face"
+               + ("" if HF_TOKEN else " — на сервере не задан HF_TOKEN, поэтому квота анонимная и почти нулевая"))
     if not IMG_KEY:
         return None, f"Ошибка генерации картинки ({err}). Попробуй ещё раз через минуту."
     w = max(256, min(int(width or 1024), 1536))
@@ -717,6 +727,23 @@ async def execute(st, tool, args):
         if tool.startswith("browser_"):
             await send(st, {"type": "browser", "state": "error", "action": text[:200]}, keep=False)
     return text, res.get("image")
+
+
+async def browser_ui(st, args):
+    if st.browser_lock.locked() and args.get("action") == "refresh":
+        return
+    async with st.browser_lock:
+        res = await call_agent(st, "browser_ui", args)
+    text = str(res.get("result", ""))
+    if text.startswith("@@BROWSER "):
+        try:
+            meta = json.loads(text.partition("\n")[0][len("@@BROWSER "):])
+        except ValueError:
+            meta = {}
+        st.browser = {**meta, "image": res.get("image")}
+        await send(st, {"type": "browser", "state": "done", "quiet": True, "user": True, **st.browser}, keep=False)
+    elif not res.get("ok"):
+        await send(st, {"type": "browser", "state": "error", "action": text[:200]}, keep=False)
 
 
 # ---------------------------------------------------------------- мини-помощники
@@ -1624,6 +1651,13 @@ async def ws_panel(ws: WebSocket):
                     await replay(st)
                 await send(st, chats_event(st), keep=False)
                 await send_status(st)
+            elif kind == "browser_ui":
+                # действия самого пользователя во встроенном браузере (клик, ввод, адрес) — без ИИ и без лимитов
+                if st.agent is None:
+                    await ws.send_json({"type": "browser", "state": "error", "action": "Компьютер не подключён: запусти AKKAIYN на ПК."})
+                    continue
+                args = {k: msg.get(k) for k in ("action", "x", "y", "text", "key", "dy", "url", "index") if msg.get(k) is not None}
+                asyncio.create_task(browser_ui(st, args))
             elif kind == "visible":
                 ws._visible = bool(msg.get("value"))
             elif kind == "ping":
