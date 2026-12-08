@@ -333,6 +333,27 @@ main{background:transparent}
   #side{border-radius:0 22px 22px 0;background:rgba(16,18,28,.86)}
   .gen{margin-left:0}
 }
+details.adm summary{cursor:pointer;color:var(--mut,#9aa0ad);font-size:14px;list-style:none}details.adm summary::-webkit-details-marker{display:none}details.adm summary::after{content:" ▾"}
+.pf{display:inline-flex;align-items:center;gap:10px;max-width:260px;padding:8px 34px 8px 8px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid var(--line2);position:relative;vertical-align:top;margin:0 6px 6px 0}
+.pf .fic{width:36px;height:36px;flex:none;border-radius:10px;display:grid;place-items:center;background:#3b6cf6;color:#fff}
+.pf .fic svg{width:20px;height:20px}.pf .fmeta{display:flex;flex-direction:column;min-width:0}
+.pf b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pf small{font-size:11.5px;opacity:.6}
+.pf button{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:11px;cursor:pointer}
+.pf.ld .fic{animation:pfp 1s infinite alternate}@keyframes pfp{to{opacity:.4}}
+.udocs{display:flex;flex-wrap:wrap;justify-content:flex-end;margin-bottom:2px}.udocs .pf{padding-right:12px}
+body:not(.mode-phone) .m-phone{display:none!important}
+body:not(.mode-phone):not(.mode-pc) .m-voice{display:none!important}
+body:not(.mode-pc) .m-pc-only{display:none!important}
+body.mode-pc #pcToggle,body.mode-pc #pcBox{display:none!important}
+#mic.rec{color:#fff;background:#e5484d;animation:pfp .8s infinite alternate}
+.ovl{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center}
+.ovl.hidden{display:none}
+.ovl .sheet{width:100%;max-width:520px;background:#16181e;box-shadow:0 -10px 40px rgba(0,0,0,.5);border:1px solid var(--line2);border-radius:22px 22px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom))}
+@media (min-width:700px){.ovl{align-items:center}.ovl .sheet{border-radius:22px}}
+.psGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.psGrid button{padding:14px 10px;border-radius:14px;border:1px solid var(--line2);background:rgba(255,255,255,.05);color:inherit;font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.psGrid button:disabled{opacity:.4}
+body.mode-phone #pcPill{cursor:pointer}
 </style>
 </head>
 <body>
@@ -381,18 +402,21 @@ main{background:transparent}
       <button class="ib" id="sideOpen" title="Показать панель"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
       <div id="chatTitle">Новый чат</div>
       <span class="pill" id="pcPill"><span class="dot" id="pcdot2"></span><span class="lbl" id="pcPillTxt">ПК офлайн</span></span>
+      <button class="ib hidden" id="contBtn" title="Продолжить в новом чате" aria-label="Продолжить в новом чате"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h12"/><path d="m12 6 6 6-6 6"/><path d="M20 5v14"/></svg></button>
       <button class="ib" id="newBtn2" title="Новый чат"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
     </div>
     <div id="feed"><div class="col" id="col"></div></div>
     <div class="composer">
       <div id="limitBanner" class="hidden"><span class="ic">⏳</span><div class="grow"><b id="lbTitle"></b><small id="lbSub"></small></div><span class="cd" id="lbCd"></span></div>
       <div class="box">
-        <div id="docs"></div>
         <div id="pend"></div>
         <textarea id="input" rows="1" placeholder="Спросите что-нибудь" aria-label="Сообщение"></textarea>
         <div class="tools">
           <button class="ib" id="attach" title="Фото или документ (PDF, DOCX, TXT)" aria-label="Прикрепить файл"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21.4 11-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button>
           <input id="file" type="file" accept="image/*,.pdf,.docx,.txt,.md,.csv,.json" class="hidden" multiple>
+          <button class="ib m-phone" id="cam" title="Снять фото" aria-label="Снять фото"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+          <input id="camIn" type="file" accept="image/*" capture="environment" class="hidden">
+          <button class="ib m-voice" id="mic" title="Сказать голосом" aria-label="Сказать голосом"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
           <label class="toggle" title="Выполнять действия на ПК без подтверждения"><input type="checkbox" id="auto"><span class="sw"></span>Без вопросов</label>
           <span style="flex:1"></span>
           <span id="limitLine" class="hidden" title="Лимиты — подробнее в кабинете"></span>
@@ -421,9 +445,12 @@ main{background:transparent}
 
   <div class="sec">
     <h3>Лимиты</h3>
-    <div class="kv"><span>Мои запросы сегодня</span><b id="lMine"></b></div>
+    <div class="kv"><span>За 5 часов</span><b id="lMine"></b></div>
     <div class="meter"><i id="lMineBar"></i></div>
-    <div class="muted" style="font-size:12.5px;margin-bottom:12px">Каждый шаг ИИ — один запрос. Счётчик обнуляется в полночь.</div>
+    <div class="muted" id="lH5Note" style="font-size:12.5px;margin-bottom:12px"></div>
+    <div class="kv"><span>За неделю</span><b id="lWeek"></b></div>
+    <div class="meter"><i id="lWeekBar"></i></div>
+    <div class="muted" id="lWeekNote" style="font-size:12.5px;margin-bottom:12px"></div>
     <div id="provInfo" class="hidden">
     <div class="kv"><span>Общий ключ ИИ: запросов на сутки</span><b id="lDay">—</b></div>
     <div class="meter"><i id="lDayBar"></i></div>
@@ -436,13 +463,23 @@ main{background:transparent}
   </div>
 
   <div class="sec">
-    <h3>Мой компьютер</h3>
-    <div class="kv"><span>Программа AKKAIYN на ПК</span><span id="cAgent"></span></div>
-    <p class="muted" style="font-size:13.5px;margin:12px 0 4px">1. Скачай и запусти <a href="https://github.com/kovid0716-gif/akkaiyn-ai/releases/download/pc-latest/AKKAIYN.exe">AKKAIYN.exe</a> для Windows.<br>2. Вставь туда свой ключ агента:</p>
+    <div class="kv"><span>Компьютер</span><span style="display:flex;align-items:center;gap:10px"><span id="cAgent"></span><button class="btn ghost sm" id="pcToggle">Подключить</button></span></div>
+    <div class="muted m-pc-only" style="font-size:13px;margin-top:8px">Это приложение AKKAIYN на твоём компьютере — он подключён автоматически.</div>
+    <div id="pcBox" class="hidden">
+    <p class="muted" style="font-size:13.5px;margin:12px 0 4px">1. Скачай и запусти <a href="https://github.com/kovid0716-gif/akkaiyn-ai/releases/download/pc-latest/AKKAIYN.exe">AKKAIYN.exe</a> для Windows.<br>2. Вставь туда этот ключ:</p>
     <div class="key" id="cKey">••••••••••••••••</div>
     <div class="row"><button class="btn sm" id="kCopy">Скопировать</button><button class="btn ghost sm" id="kShow">Показать</button><button class="btn ghost sm" id="kRotate">Новый ключ</button></div>
+    </div>
   </div>
-
+  <div class="sec">
+    <div class="kv"><span>Помогать улучшать модель</span><label class="toggle" style="padding:0"><input type="checkbox" id="trainOn"><span class="sw"></span></label></div>
+    <div class="muted" style="font-size:12.5px;margin-top:6px">Чаты используются для обучения модели AKKAIYN, только если включено. <a href="/privacy" target="_blank">Подробнее</a></div>
+  </div>
+  <div class="sec m-phone">
+    <div class="kv"><span>Уведомления на телефон</span><label class="toggle" style="padding:0"><input type="checkbox" id="pushOn"><span class="sw"></span></label></div>
+    <div class="muted" id="pushNote" style="font-size:12.5px;margin-top:6px">Пришлём, когда AKKAIYN ответит или попросит разрешение, даже если приложение закрыто.</div>
+  </div>
+  <div class="hidden">
   <div class="sec">
     <h3>Память</h3>
     <p class="muted" style="font-size:13.5px;margin:0 0 10px">Что AKKAIYN помнит о тебе во всех чатах. Скажи в чате «запомни…» или добавь здесь.</p>
@@ -455,18 +492,19 @@ main{background:transparent}
     <div class="list" id="docList"></div>
   </div>
 
-  <div id="ownerArea" class="hidden">
-    <div class="sec">
+</div>
+  <details id="ownerArea" class="hidden sec adm"><summary>Администрирование</summary>
+    <div class="sec" style="border:0;padding-left:0;padding-right:0">
       <h3>Приглашения</h3>
       <div class="row" style="flex-wrap:nowrap"><input id="invNote" placeholder="Для кого (необязательно)" maxlength="60"><button class="btn sm" id="invNew" style="white-space:nowrap;height:44px">Создать код</button></div>
       <div class="list" id="invList" style="margin-top:10px"></div>
     </div>
-    <div class="sec">
+    <div class="sec" style="border:0;padding-left:0;padding-right:0">
       <h3>Пользователи</h3>
-      <p class="muted" style="font-size:12.5px;margin:0 0 10px">Лимит — запросов в день (0 = без ограничений).</p>
+      <p class="muted" style="font-size:12.5px;margin:0 0 10px">Поле лимита: 0 — без ограничений, любое другое число — обычные лимиты (5 часов и неделя).</p>
       <div class="list" id="userList"></div>
     </div>
-  </div>
+  </details>
 </div></div>
 
 <!-- расширения -->
@@ -507,6 +545,18 @@ main{background:transparent}
 </div></div>
 
 <div id="viewer" class="hidden"><img alt=""></div>
+<div id="pcSheet" class="hidden ovl"><div class="sheet">
+  <div class="kv"><b>Мой компьютер</b><span id="psState" class="tag">—</span></div>
+  <p class="muted" id="psNote" style="font-size:13.5px;margin:8px 0 12px"></p>
+  <div class="psGrid" id="psActs"></div>
+  <button class="btn ghost sm" id="psClose" style="width:100%;margin-top:12px">Закрыть</button>
+</div></div>
+<div id="consent" class="hidden ovl"><div class="sheet">
+  <h3 style="margin:0 0 8px">Поможете улучшить AKKAIYN?</h3>
+  <p class="muted" style="font-size:14px;line-height:1.5;margin:0 0 10px">Разрешите использовать ваши чаты для обучения собственной модели AKKAIYN. Документы, снимки экрана и данные Google-аккаунта не используются. Личные данные из текста убираются.</p>
+  <p class="muted" style="font-size:13px;margin:0 0 14px">Решение можно поменять в любой момент в личном кабинете. <a href="/privacy" target="_blank">Подробнее</a></p>
+  <div class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn ghost" id="cNo" style="flex:1">Не разрешаю</button><button class="btn" id="cYes" style="flex:1">Разрешаю</button></div>
+</div></div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -542,7 +592,7 @@ async function api(path, opts = {}){
   if (!r.ok) throw new Error((j && j.detail) || ('Ошибка ' + r.status));
   return j;
 }
-function fmtLeft(sec){ if (sec == null) return ''; sec = Math.round(sec); if (sec < 60) return sec + ' с'; if (sec < 3600) return Math.round(sec/60) + ' мин'; return Math.floor(sec/3600) + ' ч ' + Math.round(sec%3600/60) + ' мин' }
+function fmtLeft(sec){ if (sec == null) return ''; sec = Math.round(sec); if (sec < 60) return sec + ' с'; if (sec < 3600) return Math.round(sec/60) + ' мин'; if (sec >= 86400) return Math.floor(sec/86400) + ' д ' + Math.floor(sec%86400/3600) + ' ч'; return Math.floor(sec/3600) + ' ч ' + Math.round(sec%3600/60) + ' мин' }
 
 /* ---------- вход / регистрация ---------- */
 let openSignup = false, googleId = '', gsiLoading = null;
@@ -670,6 +720,7 @@ function renderChats(){
   list.querySelectorAll('[data-more]').forEach(b => b.onclick = e => { e.stopPropagation(); chatMenu(+b.dataset.more, b) });
   const cur = chats.find(c => c.id === currentChat);
   $('#chatTitle').textContent = cur ? cur.title : 'Новый чат';
+  $('#contBtn').classList.toggle('hidden', !cur);
   document.title = cur ? cur.title + ' · AKKAIYN' : 'AKKAIYN AI';
 }
 function openChat(id){
@@ -682,6 +733,7 @@ function newChat(){
   sendJ({type:'new_chat'}); if (mobile()) closeSide(); setTimeout(() => $('#input').focus(), 50);
 }
 $('#newBtn').onclick = newChat; $('#newBtn2').onclick = newChat;
+$('#contBtn').onclick = () => { if (busy) { toast('Подожди, пока AKKAIYN закончит'); return } sendJ({type:'continue_chat'}) };
 $('#chatSearch').oninput = e => { chatFilter = e.target.value.trim().toLowerCase(); renderChats() };
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !$('#app').classList.contains('hidden')) { e.preventDefault(); newChat() } });
 function closeMenu(){ document.querySelectorAll('.menu').forEach(m => m.remove()) }
@@ -724,15 +776,29 @@ function addBot(text){
   w.querySelector('[data-c]').onclick = () => copy(text);
   col.appendChild(w); typingToEnd(); if (stick) scroll(true); return w;
 }
-const IDEAS = [
-  ['','Открой блокнот и напиши «Привет»','Управление компьютером'],
-  ['','Нарисуй логотип для кофейни','Генерация картинок'],
-  ['','Найди новости IT в Казахстане','Поиск в интернете'],
-  ['','Что сейчас на экране?','Посмотрю и опишу'],
-];
+/* ---------- режим: телефон / сайт / приложение на ПК ---------- */
+const APP_MODE = (() => {
+  try { if (new URLSearchParams(location.search).get('app') === 'pc') sessionStorage.setItem('akk_app', 'pc') } catch (e) {}
+  let pc = false; try { pc = sessionStorage.getItem('akk_app') === 'pc' } catch (e) {}
+  if (pc) return 'pc';
+  return (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820) ? 'phone' : 'web';
+})();
+document.body.classList.add('mode-' + APP_MODE);
+const IDEAS_BY = {
+  phone: [['','Что на экране моего ПК?','Посмотрю и расскажу'], ['','Открой на ПК YouTube','Управление компьютером с телефона'],
+          ['','Нарисуй логотип для кофейни','Генерация картинок'], ['','Найди новости IT в Казахстане','Поиск в интернете']],
+  web:   [['','Разбери прикреплённый документ','Документы: PDF, DOCX, TXT'], ['','Нарисуй логотип для кофейни','Генерация картинок'],
+          ['','Найди новости IT в Казахстане','Поиск в интернете'], ['','Напиши письмо партнёру','Тексты и письма']],
+  pc:    [['','Открой блокнот и напиши «Привет»','Управление компьютером'], ['','Что сейчас на экране?','Посмотрю и опишу'],
+          ['','Найди на рабочем столе мои PDF','Файлы на этом ПК'], ['','Нарисуй обои для рабочего стола','Генерация картинок']],
+};
+const IDEAS = IDEAS_BY[APP_MODE];
+const SUBTITLE = {phone: 'Говори голосом, снимай фото, управляй своим ПК прямо с телефона.',
+  web: 'Документы, поиск, картинки и тексты. Компьютер можно подключить в кабинете.',
+  pc: 'Управляю этим компьютером: окна, файлы, программы, экран.'}[APP_MODE];
 function showEmpty(){
   col.innerHTML = `<div class="empty"><img src="/icon.svg" alt=""><h1>Чем помочь?</h1>
-  <p>Документы, поиск, картинки и управление вашим компьютером.</p>
+  <p>${SUBTITLE}</p>
   <div class="cards">${IDEAS.map(i => `<button class="qc"><b>${esc(i[1])}</b><small>${esc(i[2])}</small></button>`).join('')}</div></div>`;
   col.querySelectorAll('.qc').forEach(b => b.onclick = () => { $('#input').value = b.querySelector('b').textContent; send() });
 }
@@ -755,12 +821,14 @@ function handle(e){
       const w = document.createElement('div'); w.className = 'userW';
       const imgs = (e.images || []).map(b => `<img src="data:image/jpeg;base64,${b}" alt="">`).join('');
       const txt = esc(e.text).replace(/\n\[фото: (\d+)\]$/, '').replace(/\n/g,'<br>');
-      w.innerHTML = (imgs ? `<div class="uimgs">${imgs}</div>` : '') + ((e.had_images || /\n\[фото: \d+\]$/.test(e.text)) && !imgs ? '<div class="uimgs"><span class="sys">🖼 фото</span></div>' : '') + `<div class="msg user">${txt}</div>`;
+      const fdocs = (e.docs || []).map(n => `<div class="pf">${fileChip(n)}</div>`).join('');
+      w.innerHTML = (fdocs ? `<div class="udocs">${fdocs}</div>` : '') + (imgs ? `<div class="uimgs">${imgs}</div>` : '') + ((e.had_images || /\n\[фото: \d+\]$/.test(e.text)) && !imgs ? '<div class="uimgs"><span class="sys">🖼 фото</span></div>' : '') + `<div class="msg user">${txt}</div>`;
       w.querySelectorAll('.uimgs img').forEach(i => { i.onclick = () => { $('#viewer img').src = i.src; $('#viewer').classList.remove('hidden') }; i.onload = () => scroll() });
       col.appendChild(w); typingToEnd(); if (stick) scroll(true); break;
     }
-    case 'assistant': addBot(e.text); break;
+    case 'assistant': addBot(e.text); if (speakNext) { speakNext = false; speak(e.text) } break;
     case 'note': add('note', md(e.text)); break;
+    case 'sys': add('sys', esc(e.text)); break;
     case 'error': add('err', esc(e.text)); break;
     case 'doc': add('sys', '📄 Загружен ' + esc(e.name) + ' · ' + e.pages + ' стр.'); break;
     case 'agent': add('sys', e.online ? '🟢 Компьютер ' + esc(e.host || '') + ' подключился' : '🔴 Компьютер отключился'); break;
@@ -807,12 +875,17 @@ function handle(e){
 function pct(a, b){ return b ? Math.max(0, Math.min(100, a / b * 100)) : 0 }
 function lvl(p){ return p >= 100 ? 'over' : p >= 80 ? 'warn' : '' }
 function renderLimits(s){
-  const u = s.usage || {}, p = s.provider || {};
+  const u = s.usage || {}, p = s.provider || {}, h = u.h5 || {}, w = u.week || {};
   const ll = $('#limitLine');
-  if (u.limit) { const q = pct(u.used, u.limit); ll.textContent = `${u.used} / ${u.limit} сегодня`; ll.className = lvl(q) }
-  else { ll.textContent = `${u.used || 0} запр. сегодня`; ll.className = '' }
-  $('#lMine').textContent = u.limit ? `${u.used} из ${u.limit}` : `${u.used || 0} (без ограничений)`;
-  const bm = $('#lMineBar'); bm.style.width = (u.limit ? pct(u.used, u.limit) : 0) + '%'; bm.className = lvl(pct(u.used, u.limit));
+  const hq = h.limit ? pct(h.used, h.limit) : 0, wq = w.limit ? pct(w.used, w.limit) : 0;
+  if (h.limit) { const worst = wq > hq ? [w, 'нед.'] : [h, '5 ч']; ll.textContent = `${worst[0].used} / ${worst[0].limit} за ${worst[1]}`; ll.className = lvl(Math.max(hq, wq)) }
+  else { ll.textContent = ''; ll.className = '' }
+  $('#lMine').textContent = h.limit ? `${h.used} из ${h.limit}` : `${h.used || 0} (без ограничений)`;
+  const bm = $('#lMineBar'); bm.style.width = hq + '%'; bm.className = lvl(hq);
+  $('#lH5Note').textContent = !h.limit ? '' : h.started ? 'Окно обнулится через ' + fmtLeft(h.reset_in) + '.' : 'Окно 5 часов начнётся с первого сообщения.';
+  $('#lWeek').textContent = w.limit ? `${w.used} из ${w.limit}` : `${w.used || 0} (без ограничений)`;
+  const bw = $('#lWeekBar'); bw.style.width = wq + '%'; bw.className = lvl(wq);
+  $('#lWeekNote').textContent = w.limit ? 'Обнулится в понедельник в 00:00 — через ' + fmtLeft(w.reset_in) + '.' : '';
   if (p.requests_limit != null) {
     const used = p.requests_limit - p.requests_left;
     $('#lDay').textContent = `осталось ${p.requests_left} из ${p.requests_limit}`;
@@ -833,7 +906,7 @@ function renderLimits(s){
   if (p.at) $('#lNote').textContent = 'Общий ключ — на всех пользователей. Суточный лимит обновится через ' + (fmtLeft(p.requests_reset - (Date.now()/1000 - p.at)) || '—') + '.';
 }
 const SEND_ICON = $('#send').innerHTML, STOP_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>';
-function updateSend(){ const b = $('#send'); b.classList.toggle('stop', busy); b.innerHTML = busy ? STOP_ICON : SEND_ICON; b.title = busy ? 'Остановить' : 'Отправить'; b.disabled = !busy && !$('#input').value.trim() && !pending.length }
+function updateSend(){ const b = $('#send'); b.classList.toggle('stop', busy); b.innerHTML = busy ? STOP_ICON : SEND_ICON; b.title = busy ? 'Остановить' : 'Отправить'; b.disabled = !busy && !$('#input').value.trim() && !pending.length && !pendDocs.length }
 function setPc(on, host){
   $('#pcdot').classList.toggle('on', !!on); $('#pcdot2').classList.toggle('on', !!on);
   $('#pctext').textContent = on ? (host || 'Компьютер') : 'ПК не подключён';
@@ -845,11 +918,11 @@ function setStatus(s){
   setPc(s.agent && s.agent.online, s.agent && s.agent.host);
   $('#auto').checked = !!s.auto_approve;
   updateSend(); setTyping(busy);
-  $('#docs').innerHTML = (s.docs || []).map(d => '<span>📄 ' + esc(d) + '</span>').join('');
   renderLimits(s);
   const u = s.usage || {};
   if (s.limit_block) showLimit(s.limit_block.kind, s.limit_block.text, s.limit_block.reset_in);
-  else if (u.limit && u.used >= u.limit) showLimit('daily', `Твой дневной лимит исчерпан: ${u.used} из ${u.limit} запросов.`, u.reset_in);
+  else if (u.week && u.week.limit && u.week.used >= u.week.limit) showLimit('week', `Недельный лимит исчерпан: ${u.week.used} из ${u.week.limit} сообщений.`, u.week.reset_in);
+  else if (u.h5 && u.h5.limit && u.h5.used >= u.h5.limit) showLimit('h5', `Лимит на 5 часов исчерпан: ${u.h5.used} из ${u.h5.limit} сообщений.`, u.h5.reset_in);
   else if (limitUntil) hideLimit();
   if (!$('#cab').classList.contains('hidden')) renderCabStatic();
 }
@@ -865,7 +938,7 @@ function connect(){
   ws.onmessage = ev => {
     const e = JSON.parse(ev.data);
     if (e.type === 'auth_failed') { logoutLocal(e.text); return }
-    if (e.type === 'auth_ok') { retry = 0; refreshExtCount(); setMe(e.user); $('#auth').classList.add('hidden'); $('#app').classList.remove('hidden'); return }
+    if (e.type === 'auth_ok') { retry = 0; reportVis(); pushInit().catch(() => {}); askConsent(); refreshExtCount(); setMe(e.user); $('#auth').classList.add('hidden'); $('#app').classList.remove('hidden'); return }
     if (e.type === 'chats') { chats = e.items || []; currentChat = e.current; renderChats(); return }
     if (e.type === 'replay') {
       typingEl = null; col.innerHTML = ''; steps = {}; confirms = {}; currentChat = e.chat ?? null; renderChats();
@@ -884,10 +957,14 @@ function connect(){
     setTimeout(connect, Math.min(1000 * 2 ** retry++, 15000));
   };
 }
-let pending = [];
+let pending = [], pendDocs = [];
+const FILE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+function fileChip(name, sub){ const ext = (name.split('.').pop() || '').toUpperCase().slice(0, 4); return `<span class="fic">${FILE_ICON}</span><span class="fmeta"><b>${esc(name)}</b><small>${sub || ext}</small></span>` }
 function renderPend(){
-  $('#pend').innerHTML = pending.map((b, i) => `<div class="pi"><img src="data:image/jpeg;base64,${b}" alt=""><button data-i="${i}" title="Убрать">✕</button></div>`).join('');
-  $('#pend').querySelectorAll('button').forEach(x => x.onclick = () => { pending.splice(+x.dataset.i, 1); renderPend(); updateSend() });
+  $('#pend').innerHTML = pending.map((b, i) => `<div class="pi"><img src="data:image/jpeg;base64,${b}" alt=""><button data-i="${i}" title="Убрать">✕</button></div>`).join('')
+    + pendDocs.map((d, i) => `<div class="pf${d.loading ? ' ld' : ''}">${fileChip(d.name, d.loading ? 'загружаю…' : d.pages + ' стр.')}<button data-d="${i}" title="Убрать">✕</button></div>`).join('');
+  $('#pend').querySelectorAll('[data-i]').forEach(x => x.onclick = () => { pending.splice(+x.dataset.i, 1); renderPend(); updateSend() });
+  $('#pend').querySelectorAll('[data-d]').forEach(x => x.onclick = () => { const d = pendDocs.splice(+x.dataset.d, 1)[0]; if (d && !d.loading) api('/api/docs/' + encodeURIComponent(d.name), {method:'DELETE'}).catch(() => {}); renderPend(); updateSend() });
 }
 function shrink(file){
   return new Promise((res, rej) => {
@@ -911,8 +988,9 @@ async function addImages(files){
 }
 function send(){
   if (busy) { sendJ({type:'stop'}); return }
-  const t = $('#input').value.trim(); if (!t && !pending.length) return;
-  sendJ({type:'chat', text:t, images: pending}); pending = []; renderPend();
+  if (pendDocs.some(d => d.loading)) { toast('Дождись загрузки файла'); return }
+  const t = $('#input').value.trim(); if (!t && !pending.length && !pendDocs.length) return;
+  sendJ({type:'chat', text:t, images: pending, docs: pendDocs.map(d => d.name)}); pending = []; pendDocs = []; renderPend();
   $('#input').value = ''; grow(); updateSend(); scroll(true);
 }
 $('#input').addEventListener('paste', e => {
@@ -939,13 +1017,16 @@ async function handleFiles(files){
   const imgs = files.filter(f => f.type.startsWith('image/')), docs = files.filter(f => !f.type.startsWith('image/'));
   if (imgs.length) await addImages(imgs);
   for (const f of docs) {
-    const note = add('sys', '⏳ Загружаю ' + esc(f.name) + '…');
+    if (pendDocs.length >= 5) { toast('Не больше 5 файлов за раз'); break }
+    const d = {name: f.name, loading: true}; pendDocs = pendDocs.filter(x => x.name !== f.name); pendDocs.push(d); renderPend(); updateSend();
     const fd = new FormData(); fd.append('file', f);
     try {
       const r = await fetch('/api/upload', {method:'POST', body:fd, headers:{Authorization:'Bearer ' + session}});
-      const j = await r.json(); note.remove();
-      if (!r.ok) add('err', esc(f.name) + ': ' + esc(j.detail || r.status));
-    } catch (err) { note.remove(); add('err', 'Не удалось загрузить ' + esc(f.name)) }
+      const j = await r.json();
+      if (!r.ok) { pendDocs = pendDocs.filter(x => x !== d); toast(f.name + ': ' + (j.detail || r.status)) }
+      else { d.loading = false; d.name = j.name; d.pages = j.pages }
+    } catch (err) { pendDocs = pendDocs.filter(x => x !== d); toast('Не удалось загрузить ' + f.name) }
+    renderPend(); updateSend();
   }
 }
 setInterval(() => sendJ({type:'ping'}), 25000);
@@ -960,7 +1041,7 @@ function clock(sec){
 function showLimit(kind, text, resetIn){
   limitKind = kind; limitUntil = Date.now() + Math.max(1, resetIn || 60) * 1000;
   $('#lbTitle').textContent = text;
-  $('#lbSub').textContent = kind === 'daily' ? 'Лимит обновится в полночь. Владелец может увеличить его в кабинете.' : 'Это общий лимит бесплатного ИИ. Когда время выйдет — можно продолжать.';
+  $('#lbSub').textContent = kind === 'week' ? 'Недельный лимит обновится в понедельник в 00:00.' : kind === 'h5' ? 'Лимит на 5 часов обновится, когда закончится таймер.' : 'Когда время выйдет — можно продолжать.';
   $('#limitBanner').classList.remove('hidden');
   clearInterval(limitTimer); tickLimit(); limitTimer = setInterval(tickLimit, 1000);
 }
@@ -1049,7 +1130,7 @@ $('#ext').onclick = e => { if (e.target.id === 'ext') $('#ext').classList.add('h
 let keyShown = false, myKey = '';
 function renderCabStatic(){
   if (!last) return;
-  $('#cAgent').innerHTML = last.agent && last.agent.online ? `<span class="tag ok">онлайн · ${esc(last.agent.host || '')}</span>` : '<span class="tag">не запущена</span>';
+  $('#cAgent').innerHTML = last.agent && last.agent.online ? `<span class="tag ok">онлайн · ${esc(last.agent.host || '')}</span>` : '<span class="tag">не подключён</span>';
   $('#docList').innerHTML = (last.docs || []).length ? last.docs.map(d => `<div class="item"><span class="grow">📄 ${esc(d)}</span><button class="x" data-doc="${esc(d)}" title="Удалить">✕</button></div>`).join('') : '<div class="muted" style="font-size:14px">Нет документов. Загрузи их скрепкой в чате.</div>';
   $('#docList').querySelectorAll('[data-doc]').forEach(b => b.onclick = async () => { await api('/api/docs/' + encodeURIComponent(b.dataset.doc), {method:'DELETE'}) });
 }
@@ -1067,7 +1148,7 @@ async function loadOwner(){
   $('#invList').querySelectorAll('[data-inv]').forEach(b => b.onclick = async () => { await api('/api/invites/' + encodeURIComponent(b.dataset.inv), {method:'DELETE'}); loadOwner() });
   const users = await api('/api/users');
   $('#userList').innerHTML = users.map(u => `<div class="item"><span class="grow"><b>${esc(u.login)}</b> ${u.role === 'owner' ? '<span class="tag">владелец</span>' : ''} ${u.agent_online ? '<span class="tag ok">ПК</span>' : ''}<br><span class="muted" style="font-size:12.5px">сегодня ${u.used_today}${u.daily_limit ? ' из ' + u.daily_limit : ''}</span></span>
-    <input class="u-limit" type="number" min="0" value="${u.daily_limit}" data-lim="${u.id}" title="Лимит в день">
+    <input class="u-limit" type="number" min="0" value="${u.daily_limit}" data-lim="${u.id}" title="0 — без лимитов">
     ${u.role === 'owner' ? '' : `<button class="btn ${u.blocked ? '' : 'ghost'} sm" data-block="${u.id}" data-val="${u.blocked ? 0 : 1}">${u.blocked ? 'Разблок.' : 'Блок'}</button>`}</div>`).join('');
   $('#userList').querySelectorAll('[data-lim]').forEach(i => i.onchange = async () => { await api('/api/users/' + i.dataset.lim, {method:'PATCH', body: JSON.stringify({daily_limit: +i.value})}); toast('Лимит сохранён'); loadOwner() });
   $('#userList').querySelectorAll('[data-block]').forEach(b => b.onclick = async () => { await api('/api/users/' + b.dataset.block, {method:'PATCH', body: JSON.stringify({blocked: b.dataset.val === '1'})}); loadOwner() });
@@ -1081,6 +1162,7 @@ async function openCab(){
     if (!googleId) { try { googleId = (await (await fetch('/api/setup')).json()).google_client_id || '' } catch(e) {} }
     renderGoogleLink(m);
     $('#ownerArea').classList.toggle('hidden', m.role !== 'owner');
+    $('#trainOn').checked = m.train_consent === 1;
     renderCabStatic(); await loadMemory();
     if (m.role === 'owner') await loadOwner();
   } catch(e) { if (e.message !== '401') toast(e.message) }
@@ -1091,6 +1173,7 @@ $('#limitLine').onclick = openCab;
 $('#cabClose').onclick = () => $('#cab').classList.add('hidden');
 $('#cab').onclick = e => { if (e.target.id === 'cab') $('#cab').classList.add('hidden') };
 addEventListener('keydown', e => { if (e.key === 'Escape') { $('#cab').classList.add('hidden'); $('#ext').classList.add('hidden'); $('#viewer').classList.add('hidden'); closeMenu(); closeSide() } });
+$('#pcToggle').onclick = () => { const h = $('#pcBox').classList.toggle('hidden'); $('#pcToggle').textContent = h ? 'Подключить' : 'Скрыть' };
 $('#kShow').onclick = () => { keyShown = !keyShown; $('#kShow').textContent = keyShown ? 'Скрыть' : 'Показать'; renderKey() };
 $('#kCopy').onclick = () => copy(myKey);
 $('#kRotate').onclick = async () => {
@@ -1113,6 +1196,104 @@ if (!standalone && /iphone|ipad/i.test(navigator.userAgent)) {
   $('#installBtn').onclick = () => alert('Чтобы установить: нажми «Поделиться» внизу Safari → «На экран „Домой“».');
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+/* ---------- согласие на обучение модели (спрашиваем один раз) ---------- */
+let consentAsked = false;
+async function askConsent(){
+  if (consentAsked) return; consentAsked = true;
+  try { const m = await api('/api/me'); if (m.train_consent === null || m.train_consent === undefined) $('#consent').classList.remove('hidden') } catch (e) {}
+}
+async function setConsent(v){
+  try { await api('/api/consent', {method:'POST', body: JSON.stringify({train: v})}); $('#trainOn').checked = v } catch (e) { toast('Не сохранилось: ' + e.message) }
+}
+$('#cYes').onclick = () => { $('#consent').classList.add('hidden'); setConsent(true); toast('Спасибо! Это можно изменить в кабинете') };
+$('#cNo').onclick = () => { $('#consent').classList.add('hidden'); setConsent(false) };
+$('#trainOn').onchange = e => setConsent(e.target.checked);
+
+/* ---------- видимость: не слать push, пока чат открыт ---------- */
+function reportVis(){ sendJ({type:'visible', value: document.visibilityState === 'visible'}) }
+document.addEventListener('visibilitychange', reportVis);
+
+/* ---------- камера (телефон) ---------- */
+$('#cam').onclick = () => $('#camIn').click();
+$('#camIn').onchange = async e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) await addImages(f) };
+
+/* ---------- голос: диктовка и озвучка ответа ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, speakNext = false;
+if (!SR) $('#mic').classList.add('hidden');
+$('#mic').onclick = () => {
+  if (rec) { rec.stop(); return }
+  try { speechSynthesis.cancel() } catch (e) {}
+  rec = new SR(); rec.lang = 'ru-RU'; rec.interimResults = true; rec.continuous = false;
+  const base = $('#input').value ? $('#input').value.trim() + ' ' : '';
+  let finalText = '';
+  rec.onresult = ev => { let t = ''; for (const r of ev.results) { t += r[0].transcript; if (r.isFinal) finalText = t } $('#input').value = base + t; grow(); updateSend() };
+  rec.onerror = ev => { if (ev.error === 'not-allowed') toast('Разреши доступ к микрофону') };
+  rec.onend = () => { rec = null; $('#mic').classList.remove('rec'); if (finalText.trim() && !busy) { speakNext = true; send() } };
+  $('#mic').classList.add('rec'); rec.start();
+};
+function speak(text){
+  try {
+    const t = String(text).replace(/```[\s\S]*?```/g, ' код ').replace(/[#*_`>|\[\]()]/g, '').replace(/https?:\S+/g, '').slice(0, 1200);
+    const u = new SpeechSynthesisUtterance(t); u.lang = 'ru-RU'; u.rate = 1.05;
+    const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith('ru')); if (v) u.voice = v;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+/* ---------- мой ПК с телефона ---------- */
+const PC_ACTS = [['Показать экран', 'Сделай скриншот моего экрана и коротко опиши, что там.'],
+  ['Что открыто', 'Какие окна сейчас открыты на моём компьютере?'],
+  ['Открыть YouTube', 'Открой на компьютере YouTube в браузере.'],
+  ['Пауза / звук', 'Нажми на компьютере клавишу паузы медиа.'],
+  ['Свернуть всё', 'Сверни все окна на компьютере (Win+D).'],
+  ['Заблокировать ПК', 'Заблокируй компьютер (Win+L).']];
+function openPcSheet(){
+  const on = !!(last && last.agent && last.agent.online);
+  $('#psState').className = 'tag' + (on ? ' ok' : ''); $('#psState').textContent = on ? 'онлайн · ' + (last.agent.host || '') : 'не подключён';
+  $('#psNote').textContent = on ? 'Нажми действие — AKKAIYN сделает это на компьютере.' : 'Запусти AKKAIYN на компьютере, и им можно будет управлять отсюда.';
+  $('#psActs').innerHTML = PC_ACTS.map((a, i) => `<button data-a="${i}" ${on ? '' : 'disabled'}>${esc(a[0])}</button>`).join('');
+  $('#psActs').querySelectorAll('[data-a]').forEach(b => b.onclick = () => { $('#pcSheet').classList.add('hidden'); $('#input').value = PC_ACTS[+b.dataset.a][1]; send() });
+  $('#pcSheet').classList.remove('hidden');
+}
+if (APP_MODE === 'phone') $('#pcPill').onclick = openPcSheet;
+$('#psClose').onclick = () => $('#pcSheet').classList.add('hidden');
+$('#pcSheet').onclick = e => { if (e.target.id === 'pcSheet') $('#pcSheet').classList.add('hidden') };
+
+/* ---------- push-уведомления (телефон) ---------- */
+function b64u(s){ s = s.replace(/-/g, '+').replace(/_/g, '/'); const raw = atob(s + '='.repeat((4 - s.length % 4) % 4)); return Uint8Array.from(raw, c => c.charCodeAt(0)) }
+async function pushReg(){ if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return null; return navigator.serviceWorker.ready }
+async function pushInit(){
+  if (APP_MODE !== 'phone') return;
+  const reg = await pushReg();
+  if (!reg) { $('#pushOn').disabled = true; $('#pushNote').textContent = 'Этот браузер не поддерживает уведомления. На iPhone сначала добавь AKKAIYN на экран «Домой».'; return }
+  const sub = await reg.pushManager.getSubscription(); const ok = !!sub && Notification.permission === 'granted';
+  $('#pushOn').checked = ok;
+  if (ok) api('/api/push/subscribe', {method:'POST', body: JSON.stringify(sub.toJSON())}).catch(() => {});
+}
+$('#pushOn').onchange = async e => {
+  const reg = await pushReg(); if (!reg) return;
+  try {
+    if (e.target.checked) {
+      if (await Notification.requestPermission() !== 'granted') { e.target.checked = false; toast('Уведомления запрещены в настройках браузера'); return }
+      const {key} = await api('/api/push/key');
+      const sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64u(key)});
+      await api('/api/push/subscribe', {method:'POST', body: JSON.stringify(sub.toJSON())}); toast('Уведомления включены');
+    } else {
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) { await api('/api/push/unsubscribe', {method:'POST', body: JSON.stringify({endpoint: sub.endpoint})}).catch(() => {}); await sub.unsubscribe() }
+      toast('Уведомления выключены');
+    }
+  } catch (err) { e.target.checked = false; toast('Не получилось: ' + (err.message || err)) }
+};
+
+/* ---------- сайт и приложение на ПК: горячие клавиши ---------- */
+if (APP_MODE !== 'phone') addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); newChat() }
+  if (e.key === 'Escape' && busy) sendJ({type:'stop'});
+});
+
 
 /* ---------- старт ---------- */
 store.set('akk_token', null);
