@@ -28,6 +28,7 @@ SETUP_TOKEN = os.environ.get("AKKAIYN_TOKEN", "").strip()   # только дл�
 DEFAULT_LIMIT = int(os.environ.get("USER_DAILY_LIMIT", "100"))
 OPEN_SIGNUP = os.environ.get("OPEN_SIGNUP", "0").lower() in ("1", "true", "yes", "on")  # бета: регистрация без кода
 BETA_LIMIT = int(os.environ.get("BETA_DAILY_LIMIT", str(DEFAULT_LIMIT)))
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()  # вход через Google (Client ID, не секрет)
 STATIC = Path(__file__).parent / "static"
 MAX_STEPS = int(os.environ.get("AKKAIYN_MAX_STEPS", "15"))
 MAX_UPLOAD = 15 * 1024 * 1024
@@ -674,7 +675,70 @@ async def health():
 # ---------------------------------------------------------------- аккаунты
 @app.get("/api/setup")
 async def setup_info():
-    return {"needs_owner": (await db.run(db.count_owners)) == 0, "open_signup": OPEN_SIGNUP}
+    return {"needs_owner": (await db.run(db.count_owners)) == 0, "open_signup": OPEN_SIGNUP,
+            "google_client_id": GOOGLE_CLIENT_ID}
+
+
+async def verify_google(credential):
+    """Проверить ID-токен Google (кнопка «Войти через Google»). Возвращает sub, email, имя."""
+    if not GOOGLE_CLIENT_ID:
+        raise HTTPException(400, "Вход через Google ещё не настроен.")
+    async with httpx.AsyncClient(timeout=15) as c:
+        r = await c.get("https://oauth2.googleapis.com/tokeninfo", params={"id_token": credential})
+    if r.status_code != 200:
+        raise HTTPException(401, "Google не подтвердил вход. Попробуй ещё раз.")
+    t = r.json()
+    if t.get("aud") != GOOGLE_CLIENT_ID or t.get("iss") not in ("accounts.google.com", "https://accounts.google.com") \
+            or str(t.get("email_verified")).lower() != "true" or float(t.get("exp", 0)) < time.time():
+        raise HTTPException(401, "Этот вход через Google не подходит.")
+    return t["sub"], t.get("email", ""), t.get("given_name") or t.get("name") or ""
+
+
+async def free_login(email, name):
+    base = re.sub(r"[^A-Za-z0-9_.\-]", "", (email.split("@")[0] or name or "user"))[:24] or "user"
+    if len(base) < 3:
+        base = (base + "user")[:8]
+    login = base
+    for _ in range(50):
+        if not await db.run(db.user_by_login, login):
+            return login
+        login = f"{base}{secrets.randbelow(9000) + 1000}"
+    return "u" + secrets.token_hex(5)
+
+
+@app.post("/api/google")
+async def google_login(request: Request, data: dict = Body(...)):
+    throttle("google:" + (request.client.host if request.client else "?"), limit=20)
+    sub, email, name = await verify_google(str(data.get("credential", "")))
+    user = await db.run(db.user_by_google, sub)
+    if not user:
+        if (await db.run(db.count_owners)) == 0:
+            raise HTTPException(403, "Сначала владелец создаёт кабинет по логину и паролю.")
+        invite = str(data.get("invite", "")).strip()
+        inv = await db.run(db.take_invite, invite) if invite else None
+        if not inv and not OPEN_SIGNUP:
+            raise HTTPException(403, "Регистрация по приглашению: введи код приглашения и снова нажми «Войти через Google».")
+        login = await free_login(email, name)
+        user = await db.run(db.create_user, login, secrets.token_urlsafe(24), "user", DEFAULT_LIMIT if inv else BETA_LIMIT)
+        await db.run(db.link_google, user["id"], sub, email)
+        if inv:
+            await db.run(db.mark_invite, invite, user["id"])
+        user = await db.run(db.get_user, user["id"])
+    if user["blocked"]:
+        raise HTTPException(403, "Аккаунт заблокирован владельцем.")
+    token = await db.run(db.new_session, user["id"])
+    return {"token": token, "user": public_user(user)}
+
+
+@app.post("/api/google/link")
+async def google_link(data: dict = Body(...), authorization: str = Header("")):
+    user = await current_user(authorization)
+    sub, email, _ = await verify_google(str(data.get("credential", "")))
+    other = await db.run(db.user_by_google, sub)
+    if other and other["id"] != user["id"]:
+        raise HTTPException(400, "Этот Google-аккаунт уже привязан к другому кабинету.")
+    await db.run(db.link_google, user["id"], sub, email)
+    return {"ok": True, "email": email}
 
 
 @app.post("/api/register")
@@ -729,6 +793,7 @@ async def me(authorization: str = Header("")):
     st = await state_for(user)
     used = await db.run(db.usage_today, user["id"])
     return {**public_user(user), "agent_key": user["agent_key"], "used_today": used,
+            "google_email": (user.get("email") or "привязан") if user.get("google_sub") else "",
             "agent_online": st.agent is not None, "provider": provider_limits()}
 
 
