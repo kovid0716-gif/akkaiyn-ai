@@ -664,6 +664,44 @@ async def icon_png(size: int):
     return FileResponse(STATIC / f"icon-{size}.png", media_type="image/png")
 
 
+LEGAL_CSS = ("body{font:16px/1.6 system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;"
+             "background:#0b0f17;color:#e6e9f0}a{color:#8ab4ff}h1{font-size:26px}h2{font-size:19px;margin-top:28px}")
+PRIVACY_HTML = """<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AKKAIYN AI — политика конфиденциальности</title><style>{css}</style>
+<h1>Политика конфиденциальности AKKAIYN AI</h1><p>Действует с 8 декабря 2026 года. Сервис находится в бета-тесте.</p>
+<h2>Какие данные мы храним</h2><ul>
+<li>Логин и хеш пароля; при входе через Google — адрес почты и идентификатор Google-аккаунта (имя и фото не сохраняются).</li>
+<li>Историю чатов, загруженные документы, «память» помощника и настройки кабинета.</li>
+<li>Счётчик запросов за день — чтобы соблюдать лимиты.</li></ul>
+<h2>Зачем</h2><p>Только чтобы сервис работал: вход в кабинет, продолжение разговоров, управление своим компьютером через программу AKKAIYN. Данные не продаются и не используются для рекламы.</p>
+<h2>Кто ещё видит сообщения</h2><p>Чтобы ответить, текст запроса передаётся одной из моделей ИИ: Groq, Cerebras, Google Gemini, OpenRouter или собственной модели на Hugging Face. Они обрабатывают запрос по своим правилам. Не отправляйте пароли, номера карт и другие секреты.</p>
+<h2>Хранение и удаление</h2><p>Данные хранятся в базе Neon (PostgreSQL). Чтобы удалить аккаунт и все данные, напишите на <a href="mailto:kovid0716@gmail.com">kovid0716@gmail.com</a>.</p>
+<h2>Контакты</h2><p>Владелец сервиса: ТОО «AI NEXUS TECHNOLOGY», Петропавловск, Казахстан. <a href="mailto:kovid0716@gmail.com">kovid0716@gmail.com</a></p>
+<p><a href="/">← В AKKAIYN AI</a></p></html>"""
+TERMS_HTML = """<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AKKAIYN AI — условия использования</title><style>{css}</style>
+<h1>Условия использования AKKAIYN AI</h1><p>Действуют с 8 декабря 2026 года.</p>
+<h2>Бета-версия</h2><p>Сервис работает в режиме бета-теста и предоставляется «как есть»: возможны сбои, перерывы и изменения. Ответы ИИ могут быть неточными — проверяйте важное.</p>
+<h2>Лимиты</h2><p>На каждый аккаунт действует дневной лимит запросов. Владелец может менять лимиты.</p>
+<h2>Запрещено</h2><ul><li>Использовать сервис для незаконных действий, спама, вредоносных программ и атак.</li>
+<li>Пытаться получить доступ к чужим аккаунтам и компьютерам.</li><li>Создавать аккаунты массово, чтобы обходить лимиты.</li></ul>
+<p>За нарушения аккаунт может быть заблокирован.</p>
+<h2>Управление компьютером</h2><p>Программа AKKAIYN на ПК выполняет действия только после вашего подтверждения (если вы не включили «Без вопросов»). Вы отвечаете за действия, которые разрешили.</p>
+<h2>Контакты</h2><p><a href="mailto:kovid0716@gmail.com">kovid0716@gmail.com</a> · <a href="/privacy">Политика конфиденциальности</a> · <a href="/">AKKAIYN AI</a></p></html>"""
+
+
+@app.get("/privacy")
+async def privacy_page():
+    from fastapi.responses import HTMLResponse
+    return HTMLResponse(PRIVACY_HTML.replace("{css}", LEGAL_CSS))
+
+
+@app.get("/terms")
+async def terms_page():
+    from fastapi.responses import HTMLResponse
+    return HTMLResponse(TERMS_HTML.replace("{css}", LEGAL_CSS))
+
+
 @app.head("/health")
 @app.get("/health")
 async def health():
