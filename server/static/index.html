@@ -354,6 +354,12 @@ body.mode-pc #pcToggle,body.mode-pc #pcBox{display:none!important}
 .psGrid button{padding:14px 10px;border-radius:14px;border:1px solid var(--line2);background:rgba(255,255,255,.05);color:inherit;font:inherit;font-size:14px;text-align:left;cursor:pointer}
 .psGrid button:disabled{opacity:.4}
 body.mode-phone #pcPill{cursor:pointer}
+body.native #bpane{display:none!important}
+body.native .m-not-native{display:none!important}
+.apps{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.appbtn{display:flex;flex-direction:column;gap:3px;padding:12px 14px;border-radius:14px;border:1px solid var(--line2);background:rgba(255,255,255,.04);color:inherit;text-decoration:none}
+.appbtn:hover{background:rgba(255,255,255,.07)}.appbtn b{font-size:14.5px}.appbtn small{font-size:12px;color:var(--muted)}
+#bPill.on{background:rgba(59,108,246,.18);color:#cfe0ff}
 #bpane{width:min(46vw,760px);flex:none;display:flex;flex-direction:column;border:1px solid var(--line2);border-radius:18px;background:#0e1016;overflow:hidden}
 #bpane.hidden{display:none}
 .bp-top{display:flex;align-items:center;gap:6px;padding:8px 8px 0 10px}
@@ -518,9 +524,17 @@ body.mode-phone #pcPill{cursor:pointer}
     <div class="kv"><span>Компьютер</span><span style="display:flex;align-items:center;gap:10px"><span id="cAgent"></span><button class="btn ghost sm" id="pcToggle">Подключить</button></span></div>
     <div class="muted m-pc-only" style="font-size:13px;margin-top:8px">Это приложение AKKAIYN на твоём компьютере — он подключён автоматически.</div>
     <div id="pcBox" class="hidden">
-    <p class="muted" style="font-size:13.5px;margin:12px 0 4px">1. Скачай и запусти <a href="https://github.com/kovid0716-gif/akkaiyn-ai/releases/download/pc-latest/AKKAIYN.exe">AKKAIYN.exe</a> для Windows.<br>2. Вставь туда этот ключ:</p>
+    <p class="muted" style="font-size:13.5px;margin:12px 0 4px">Проще всего — установить приложение AKKAIYN AI для Windows (ниже): войдёшь, и компьютер подключится сам.<br>
+    Или лёгкая программа без окна: скачай <a href="https://github.com/kovid0716-gif/akkaiyn-ai/releases/download/pc-latest/AKKAIYN.exe">AKKAIYN.exe</a> и вставь туда этот ключ:</p>
     <div class="key" id="cKey">••••••••••••••••</div>
     <div class="row"><button class="btn sm" id="kCopy">Скопировать</button><button class="btn ghost sm" id="kShow">Показать</button><button class="btn ghost sm" id="kRotate">Новый ключ</button></div>
+    </div>
+  </div>
+  <div class="sec">
+    <h3 style="margin-top:0">Приложения</h3>
+    <div class="apps">
+      <a class="appbtn m-not-native" href="https://github.com/kovid0716-gif/akkaiyn-ai/releases/download/desktop-latest/AKKAIYN-Setup.exe"><b>Windows</b><small>Чат, встроенный браузер, управление ПК</small></a>
+      <a class="appbtn" href="https://github.com/kovid0716-gif/akkaiyn-ai/releases/download/android-latest/AKKAIYN.apk"><b>Android</b><small>Голос, камера, уведомления, мой ПК</small></a>
     </div>
   </div>
   <div class="sec">
@@ -832,10 +846,12 @@ function addBot(text){
 const APP_MODE = (() => {
   try { if (new URLSearchParams(location.search).get('app') === 'pc') sessionStorage.setItem('akk_app', 'pc') } catch (e) {}
   let pc = false; try { pc = sessionStorage.getItem('akk_app') === 'pc' } catch (e) {}
-  if (pc) return 'pc';
+  if (pc || window.akkaiynDesktop) return 'pc';
   return (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820) ? 'phone' : 'web';
 })();
 document.body.classList.add('mode-' + APP_MODE);
+const NATIVE = !!window.akkaiynDesktop;   // открыто в приложении AKKAIYN AI для Windows: браузер там настоящий
+if (NATIVE) document.body.classList.add('native');
 const IDEAS_BY = {
   phone: [['','Что на экране моего ПК?','Посмотрю и расскажу'], ['','Открой на ПК YouTube','Управление компьютером с телефона'],
           ['','Нарисуй логотип для кофейни','Генерация картинок'], ['','Найди новости IT в Казахстане','Поиск в интернете']],
@@ -1244,7 +1260,8 @@ $('#kShow').onclick = () => { keyShown = !keyShown; $('#kShow').textContent = ke
 $('#kCopy').onclick = () => copy(myKey);
 $('#kRotate').onclick = async () => {
   if (!confirm('Создать новый ключ агента? Программа на ПК отключится, и в неё нужно будет вставить новый ключ.')) return;
-  const r = await api('/api/agent-key/rotate', {method:'POST'}); myKey = r.agent_key; keyShown = true; renderKey(); $('#kShow').textContent = 'Скрыть'; toast('Новый ключ создан');
+  const r = await api('/api/agent-key/rotate', {method:'POST'}); myKey = r.agent_key;
+  if (NATIVE) akkaiynDesktop.setAgent(location.origin, r.agent_key); keyShown = true; renderKey(); $('#kShow').textContent = 'Скрыть'; toast('Новый ключ создан');
 };
 $('#memAdd').onclick = async () => { const t = $('#memNew').value.trim(); if (!t) return; try { await api('/api/memory', {method:'POST', body: JSON.stringify({text:t})}); $('#memNew').value = ''; loadMemory() } catch(e) { toast(e.message) } };
 $('#memNew').onkeydown = e => { if (e.key === 'Enter') $('#memAdd').click() };
@@ -1267,6 +1284,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 let bpClosedByUser = false;
 function showBrowser(e){
   $('#bPill').classList.remove('hidden');
+  if (NATIVE) { $('#bPill').classList.toggle('run', e.state === 'run'); if (!e.quiet && e.state !== 'error') akkaiynDesktop.browser(true); return }
   const st = $('#bpStatus'); st.className = 'bp-status ' + (e.state || '');
   $('#bPill').classList.toggle('run', e.state === 'run');
   if (e.state === 'run') $('#bpAct').textContent = 'AKKAIYN: ' + (e.action || 'работает…');
@@ -1303,11 +1321,12 @@ $('#bpView').addEventListener('wheel', e => { if (!$('#bpImg').getAttribute('src
   clearTimeout(bpWheelTimer); bpWheelTimer = setTimeout(() => { const dy = Math.max(-2400, Math.min(2400, bpWheel)); bpWheel = 0; bpSend({action:'scroll', dy}) }, 200) }, {passive:false});
 /* живое обновление, пока панель открыта */
 setInterval(() => {
-  if ($('#bpane').classList.contains('hidden') || document.visibilityState !== 'visible' || bpWaiting || busy) return;
+  if (NATIVE || $('#bpane').classList.contains('hidden') || document.visibilityState !== 'visible' || bpWaiting || busy) return;
   if (!(last && last.agent && last.agent.online) || !$('#bpImg').getAttribute('src')) return;
   bpWaiting = true; sendJ({type:'browser_ui', action:'refresh'}); setTimeout(() => { bpWaiting = false }, 8000);
 }, 2500);
-$('#bPill').onclick = () => { bpClosedByUser = false; $('#bpane').classList.toggle('hidden') };
+$('#bPill').onclick = () => { if (NATIVE) { akkaiynDesktop.browser(); return } bpClosedByUser = false; $('#bpane').classList.toggle('hidden') };
+if (NATIVE) akkaiynDesktop.onBrowserOpen(v => $('#bPill').classList.toggle('on', v));
 /* кнопка «Браузер» видна всегда на ПК и сайте — открыть встроенный браузер самому */
 $('#bPill').classList.remove('hidden');
 
@@ -1315,7 +1334,11 @@ $('#bPill').classList.remove('hidden');
 let consentAsked = false;
 async function askConsent(){
   if (consentAsked) return; consentAsked = true;
-  try { const m = await api('/api/me'); if (m.train_consent === null || m.train_consent === undefined) $('#consent').classList.remove('hidden') } catch (e) {}
+  try {
+    const m = await api('/api/me');
+    if (NATIVE && m.agent_key) akkaiynDesktop.setAgent(location.origin, m.agent_key);  // приложение само подключает этот ПК
+    if (m.train_consent === null || m.train_consent === undefined) $('#consent').classList.remove('hidden');
+  } catch (e) {}
 }
 async function setConsent(v){
   try { await api('/api/consent', {method:'POST', body: JSON.stringify({train: v})}); $('#trainOn').checked = v } catch (e) { toast('Не сохранилось: ' + e.message) }
