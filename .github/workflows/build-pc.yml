@@ -36,6 +36,8 @@ jobs:
           --add-data "agent/icon.ico;."
           --add-data "agent/icon-64.png;."
           --hidden-import agent
+          --hidden-import browser
+          --hidden-import websockets.sync.client
           --collect-submodules pywinauto
           --collect-submodules comtypes
           --collect-submodules pystray
