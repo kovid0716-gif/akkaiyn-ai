@@ -37,6 +37,7 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: |
+          npm version "1.0.${{ github.run_number }}" --no-git-tag-version --allow-same-version
           npm install --no-audit --no-fund
           npx electron-builder --win nsis --publish never
 
@@ -52,7 +53,11 @@ jobs:
           name: Приложение AKKAIYN AI для Windows
           body: |
             Скачай **AKKAIYN-Setup.exe**, запусти и установи. Войди в аккаунт — компьютер подключится сам.
+            Дальше приложение обновляется само: новая версия скачивается в фоне и ставится при перезапуске.
             Внутри: чат, настоящий браузер со вкладками, управление компьютером, голос, документы и картинки.
             Windows может показать «Система Windows защитила ваш компьютер» — нажми «Подробнее» → «Выполнить в любом случае».
-          files: desktop/dist/AKKAIYN-Setup.exe
+          files: |
+            desktop/dist/AKKAIYN-Setup.exe
+            desktop/dist/AKKAIYN-Setup.exe.blockmap
+            desktop/dist/latest.yml
           make_latest: false
