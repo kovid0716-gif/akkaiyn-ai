@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="AKKAIYN">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#08090d;--side:#0d0f15;--panel:#13161f;--panel2:#0f1219;--raise:#191d29;--line:#20242f;--line2:#2a2f3c;
@@ -253,23 +253,103 @@ details summary{cursor:pointer}
   .hint{display:none}
   .note,.step,.confirm,.shot{padding-left:0;margin-left:0}
 }
+/* ---------- стекло (v3): стиль как в ChatGPT ---------- */
+:root{--bg:#0b0d14;--side:rgba(255,255,255,.05);--panel:rgba(255,255,255,.06);--panel2:rgba(255,255,255,.04);--raise:rgba(255,255,255,.10);
+  --line:rgba(255,255,255,.10);--line2:rgba(255,255,255,.14);--text:#eef0f6;--muted:#a6abbd;--dim:#8b91a6;--accent:#7dd3fc;--accent2:#a78bfa;
+  --grad:linear-gradient(135deg,#38bdf8 0%,#7c5cff 100%);--font:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--glass:blur(28px) saturate(140%)}
+html,body{background:#0b0d14}
+body::before,body::after{content:"";position:fixed;z-index:0;border-radius:50%;pointer-events:none;filter:blur(130px);opacity:.26}
+body::before{width:620px;height:620px;left:-160px;top:-200px;background:#38bdf8}
+body::after{width:560px;height:560px;right:-120px;bottom:-220px;background:#7c5cff}
+#auth,#app{position:relative;z-index:1}
+#auth{background:transparent}
+.card{background:rgba(255,255,255,.07);-webkit-backdrop-filter:var(--glass);backdrop-filter:var(--glass);border:1px solid rgba(255,255,255,.13);border-radius:28px;padding:32px 28px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.brand{flex-direction:column;text-align:center;gap:10px}
+.brand b{font-size:24px;letter-spacing:-.01em;font-weight:600}
+.orLine{display:flex;align-items:center;gap:12px;color:var(--dim);font-size:12px;margin:14px 0}
+.orLine span{flex:1;height:1px;background:rgba(255,255,255,.12)}
+#gBox{margin-bottom:6px}
+.tabs{background:rgba(255,255,255,.04);border-color:var(--line)}
+input,textarea{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.14);border-radius:14px}
+input:focus,textarea:focus{border-color:rgba(125,211,252,.6);box-shadow:0 0 0 3px rgba(125,211,252,.15)}
+.btn{border-radius:999px;font-weight:600}
+.btn.ghost{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14)}
+#app{padding:12px;gap:12px;background:transparent}
+#side{background:var(--side);-webkit-backdrop-filter:var(--glass);backdrop-filter:var(--glass);border:1px solid var(--line);border-radius:22px}
+.newChat{background:rgba(255,255,255,.10);border-color:var(--line2);font-weight:500;height:44px}
+.newChat svg{color:var(--text)}
+.search input{background:rgba(255,255,255,.04);border-color:transparent}
+.grp{text-transform:none;letter-spacing:0;font-weight:500;font-size:12px}
+.ci{padding:10px 12px}
+.ci.on{background:rgba(255,255,255,.09)}
+.ci.on::before{display:none}
+.sBottom{border-top:0}
+.pcCard{background:rgba(255,255,255,.05);border-color:var(--line)}
+.ava{background:rgba(255,255,255,.14);color:var(--text);font-weight:600}
+main{background:transparent}
+.topbar{min-height:52px}
+#chatTitle{font-weight:600;font-size:16px}
+.pill{background:rgba(255,255,255,.06);border-color:var(--line);-webkit-backdrop-filter:var(--glass);backdrop-filter:var(--glass)}
+.col{max-width:760px}
+.user,.userW .user{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.12);border-radius:20px;-webkit-backdrop-filter:var(--glass);backdrop-filter:var(--glass)}
+.bot{line-height:1.65}
+.bot pre{background:rgba(0,0,0,.35);border-color:var(--line)}
+.bot code{background:rgba(255,255,255,.08)}
+.step .s{background:rgba(255,255,255,.06)}
+.sys{background:rgba(255,255,255,.06)}
+.confirm{background:rgba(242,184,75,.08);border-color:rgba(242,184,75,.35);-webkit-backdrop-filter:var(--glass);backdrop-filter:var(--glass)}
+.shot{border-color:var(--line2)}
+.gen{margin:0 0 0 42px;max-width:min(480px,90%);display:flex;flex-direction:column;gap:8px;animation:in .22s ease-out}
+.gen img{width:100%;border-radius:18px;border:1px solid var(--line2);cursor:zoom-in;display:block}
+.gen figcaption{display:flex;gap:8px}
+.empty img{border-radius:16px;box-shadow:none}
+.empty h1{font-weight:600;font-size:30px}
+.empty h1 span{background:none;color:var(--text)}
+.qc{background:rgba(255,255,255,.06);border-color:var(--line);border-radius:18px;-webkit-backdrop-filter:var(--glass);backdrop-filter:var(--glass);min-height:64px}
+.qc:hover{background:rgba(255,255,255,.10);border-color:var(--line2)}
+.qc b{font-weight:500}
+.box{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.13);border-radius:28px;-webkit-backdrop-filter:var(--glass);backdrop-filter:var(--glass);box-shadow:0 20px 60px rgba(0,0,0,.35);padding:8px 8px 8px 10px}
+.box:focus-within{border-color:rgba(255,255,255,.22);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+#input{font-size:16px}
+#send{width:40px;height:40px;border-radius:50%;background:#eef0f6;color:#0b0d14}
+#send.stop{background:#eef0f6}
+.ib{border-radius:50%;width:40px;height:40px}
+.toggle{font-weight:500}
+.hint{font-size:12px;color:var(--dim)}
+#cab,#ext{background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#cab .wrap,#ext .wrap{background:rgba(20,22,32,.72);-webkit-backdrop-filter:var(--glass);backdrop-filter:var(--glass);border-color:var(--line2);border-radius:26px}
+#cab .top,#ext .top{background:transparent}
+#cab h2,#ext h2{font-weight:600}
+.sec{background:rgba(255,255,255,.05);border-color:var(--line);border-radius:20px}
+.item,.key,.ext-card{background:rgba(255,255,255,.04)}
+.menu{background:rgba(28,30,42,.92);-webkit-backdrop-filter:var(--glass);backdrop-filter:var(--glass)}
+.toast{background:rgba(28,30,42,.92);-webkit-backdrop-filter:var(--glass);backdrop-filter:var(--glass);border-radius:999px}
+#limitBanner{background:rgba(242,184,75,.08);border-color:rgba(242,184,75,.35);-webkit-backdrop-filter:var(--glass);backdrop-filter:var(--glass)}
+:focus-visible{outline:2px solid #7dd3fc;outline-offset:2px}
+#limitLine:not(.warn):not(.over){display:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:860px){
+  #app{padding:0;gap:0}
+  #side{border-radius:0 22px 22px 0;background:rgba(16,18,28,.86)}
+  .gen{margin-left:0}
+}
 </style>
 </head>
 <body>
 <!-- вход и регистрация -->
 <div id="auth">
   <div class="card">
-    <div class="brand"><img src="/icon.svg" alt=""><div><b>AKKAIYN AI</b><small>Твой помощник в облаке и на компьютере</small></div></div>
+    <div class="brand"><img src="/icon.svg" alt=""><div><b>AKKAIYN</b><small>Войдите, чтобы продолжить</small></div></div>
+    <div id="gBox" class="hidden">
+      <div id="gBtn" style="display:flex;justify-content:center;min-height:44px"></div>
+      <div class="orLine"><span></span>или<span></span></div>
+    </div>
     <div class="tabs"><button id="tabLogin" class="on">Вход</button><button id="tabReg">Регистрация</button></div>
     <div class="field"><label>Логин</label><input id="aLogin" autocomplete="username" autocapitalize="off" spellcheck="false"></div>
     <div class="field"><label>Пароль</label><input id="aPass" type="password" autocomplete="current-password"></div>
     <div class="field hidden" id="inviteBox"><label id="inviteLabel">Код приглашения</label><input id="aInvite" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
     <div id="authErr"></div>
     <button class="btn" id="authGo" style="width:100%;padding:12px">Войти</button>
-    <div id="gBox" class="hidden" style="margin-top:14px">
-      <div class="muted" style="font-size:12.5px;text-align:center;margin-bottom:10px">или</div>
-      <div id="gBtn" style="display:flex;justify-content:center;min-height:44px"></div>
-    </div>
     <p class="muted" id="authHint" style="font-size:13px;margin:14px 0 0;text-align:center"></p>
     <p class="muted" style="font-size:12px;margin:10px 0 0;text-align:center"><a href="/terms" target="_blank" style="color:inherit">Условия</a> · <a href="/privacy" target="_blank" style="color:inherit">Конфиденциальность</a></p>
   </div>
@@ -286,7 +366,7 @@ details summary{cursor:pointer}
     <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="chatSearch" placeholder="Поиск по чатам"></div>
     <div id="chatList"></div>
     <div class="sBottom">
-      <button class="extBtn" id="extBtn"><span>🧩</span>Расширения<span class="n" id="extCount"></span></button>
+      <button class="extBtn" id="extBtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4a2 2 0 1 0-4 0v2H6v4h2a2 2 0 1 1 0 4H6v4h4v-2a2 2 0 1 1 4 0v2h4v-4h-2a2 2 0 1 1 0-4h2V6h-4z"/></svg>Расширения<span class="n" id="extCount"></span></button>
       <button class="btn ghost sm hidden" id="installBtn" style="width:100%">⬇ Установить приложение</button>
       <div class="pcCard" id="pc"><span class="dot" id="pcdot"></span><div class="grow"><b id="pctext">ПК не подключён</b><small id="pcsub">Запусти AKKAIYN.exe</small></div></div>
       <button class="userRow" id="cabBtn"><span class="ava" id="ava">?</span><span class="grow"><b id="sLogin">…</b><small>Личный кабинет</small></span>
@@ -309,17 +389,17 @@ details summary{cursor:pointer}
       <div class="box">
         <div id="docs"></div>
         <div id="pend"></div>
-        <textarea id="input" rows="1" placeholder="Спроси что-нибудь или дай задачу…"></textarea>
+        <textarea id="input" rows="1" placeholder="Спросите что-нибудь" aria-label="Сообщение"></textarea>
         <div class="tools">
-          <button class="ib" id="attach" title="Фото или документ (PDF, DOCX, TXT)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21.4 11-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button>
+          <button class="ib" id="attach" title="Фото или документ (PDF, DOCX, TXT)" aria-label="Прикрепить файл"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21.4 11-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button>
           <input id="file" type="file" accept="image/*,.pdf,.docx,.txt,.md,.csv,.json" class="hidden" multiple>
           <label class="toggle" title="Выполнять действия на ПК без подтверждения"><input type="checkbox" id="auto"><span class="sw"></span>Без вопросов</label>
           <span style="flex:1"></span>
-          <span id="limitLine" title="Лимиты — подробнее в кабинете"></span>
-          <button id="send" title="Отправить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+          <span id="limitLine" class="hidden" title="Лимиты — подробнее в кабинете"></span>
+          <button id="send" title="Отправить" aria-label="Отправить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
         </div>
       </div>
-      <div class="hint">Enter — отправить · Shift+Enter — новая строка · фото можно вставить Ctrl+V или перетащить</div>
+      <div class="hint">AKKAIYN может ошибаться. Проверяйте важное.</div>
     </div>
   </main>
 </div>
@@ -344,6 +424,7 @@ details summary{cursor:pointer}
     <div class="kv"><span>Мои запросы сегодня</span><b id="lMine"></b></div>
     <div class="meter"><i id="lMineBar"></i></div>
     <div class="muted" style="font-size:12.5px;margin-bottom:12px">Каждый шаг ИИ — один запрос. Счётчик обнуляется в полночь.</div>
+    <div id="provInfo" class="hidden">
     <div class="kv"><span>Общий ключ ИИ: запросов на сутки</span><b id="lDay">—</b></div>
     <div class="meter"><i id="lDayBar"></i></div>
     <div class="kv"><span>Токенов в минуту</span><b id="lMin">—</b></div>
@@ -351,6 +432,7 @@ details summary{cursor:pointer}
     <div class="kv" style="margin-top:10px"><span>Резервные ИИ (переключаются сами)</span><b id="lProv">—</b></div>
     <div class="muted" style="font-size:12.5px;margin:4px 0 8px" id="lProvNote"></div>
     <div class="muted" style="font-size:12.5px" id="lNote">Данные обновятся после первого ответа ИИ.</div>
+    </div>
   </div>
 
   <div class="sec">
@@ -389,7 +471,7 @@ details summary{cursor:pointer}
 
 <!-- расширения -->
 <div id="ext" class="hidden"><div class="wrap">
-  <div class="top"><h2>🧩 Расширения</h2><button class="ib" id="extClose" title="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="top"><h2>Расширения</h2><button class="ib" id="extClose" title="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div class="etabs"><button data-t="plugins" class="on">Плагины</button><button data-t="skills">Навыки</button><button data-t="mcp">MCP</button></div>
 
   <div data-p="plugins">
@@ -643,16 +725,15 @@ function addBot(text){
   col.appendChild(w); typingToEnd(); if (stick) scroll(true); return w;
 }
 const IDEAS = [
-  ['🖥️','Что сейчас на экране?','Сделаю скриншот и опишу'],
-  ['📝','Открой блокнот и напиши «Привет»','Управление компьютером'],
-  ['🌐','Найди новости IT в Казахстане','Поиск в интернете'],
-  ['🧠','Что ты обо мне помнишь?','Твоя личная память'],
+  ['','Открой блокнот и напиши «Привет»','Управление компьютером'],
+  ['','Нарисуй логотип для кофейни','Генерация картинок'],
+  ['','Найди новости IT в Казахстане','Поиск в интернете'],
+  ['','Что сейчас на экране?','Посмотрю и опишу'],
 ];
 function showEmpty(){
-  const h = new Date().getHours(), hi = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
-  col.innerHTML = `<div class="empty"><img src="/icon.svg" alt=""><h1>${hi}${me ? ', <span>' + esc(me.login) + '</span>' : ''}</h1>
-  <p>Работаю с документами, ищу в интернете, управляю твоим компьютером и помню важное о тебе.</p>
-  <div class="cards">${IDEAS.map(i => `<button class="qc"><span class="e">${i[0]}</span><b>${esc(i[1])}</b><small>${esc(i[2])}</small></button>`).join('')}</div></div>`;
+  col.innerHTML = `<div class="empty"><img src="/icon.svg" alt=""><h1>Чем помочь?</h1>
+  <p>Документы, поиск, картинки и управление вашим компьютером.</p>
+  <div class="cards">${IDEAS.map(i => `<button class="qc"><b>${esc(i[1])}</b><small>${esc(i[2])}</small></button>`).join('')}</div></div>`;
   col.querySelectorAll('.qc').forEach(b => b.onclick = () => { $('#input').value = b.querySelector('b').textContent; send() });
 }
 let typingEl = null;
@@ -665,7 +746,8 @@ const TOOL_RU = {system_info:'Сведения о ПК', screenshot:'Скрин�
   ui_elements:'Кнопки окна', click_element:'Нажатие', click:'Клик', type_text:'Ввод текста', hotkey:'Клавиши', scroll:'Прокрутка',
   open:'Открытие', run_command:'Команда', list_dir:'Папка', read_file:'Чтение файла', write_file:'Запись файла',
   list_documents:'Документы', read_document:'Чтение документа', search_documents:'Поиск в документах', web_search:'Поиск в интернете',
-  remember:'Запоминаю', forget:'Забываю', use_skill:'Навык'};
+  remember:'Запоминаю', forget:'Забываю', use_skill:'Навык', generate_image:'Рисую картинку', wait:'Жду',
+  move_mouse:'Курсор', drag:'Перетаскивание'};
 function handle(e){
   switch (e.type) {
     case 'user': {
@@ -683,6 +765,16 @@ function handle(e){
     case 'doc': add('sys', '📄 Загружен ' + esc(e.name) + ' · ' + e.pages + ' стр.'); break;
     case 'agent': add('sys', e.online ? '🟢 Компьютер ' + esc(e.host || '') + ' подключился' : '🔴 Компьютер отключился'); break;
     case 'image_removed': break;
+    case 'gen_image': {
+      clearEmpty();
+      const w = document.createElement('figure'); w.className = 'gen';
+      const src = 'data:image/jpeg;base64,' + e.data;
+      w.innerHTML = `<img alt="${esc(e.prompt || 'Картинка')}"><figcaption><a class="btn ghost sm" download="akkaiyn-image.jpg">Скачать</a></figcaption>`;
+      const img = w.querySelector('img'); img.src = src; w.querySelector('a').href = src;
+      img.onclick = () => { $('#viewer img').src = src; $('#viewer').classList.remove('hidden') };
+      img.onload = () => scroll();
+      col.appendChild(w); typingToEnd(); scroll(); break;
+    }
     case 'limit': add('err', '⏳ ' + esc(e.text) + ' Сброс через ' + fmtLeft(e.reset_in) + '.'); showLimit(e.kind, e.text, e.reset_in); break;
     case 'image': {
       clearEmpty();
