@@ -333,16 +333,19 @@ def build_providers():
                   "flux", "wan2", "parakeet", "riva", "kumo", "pose", "proteina", "gliner", "ising"),
             vision_hints=("llama-4", "vision", "-vl", "mistral-large-4", "minimax-m3", "step-5", "glm-5"),
             input_budget=int(env("NVIDIA_INPUT_BUDGET", "16000")))
-    if env("OWN_LLM_URL"):
-        # своя модель на Hugging Face Space (llama.cpp, CPU): без лимитов, но медленная — последний резерв
+    own_url = env("OWN_LLM_URL") or "https://alex-2023-akkaiyn-ai-server.hf.space"
+    if own_url:
+        # своя модель на Hugging Face Space (Qwen, llama.cpp): единственная модель AKKAIYN
         own = Provider(
-            "Своя модель", env("OWN_LLM_URL").rstrip("/").removesuffix("/chat/completions"),
-            env("OWN_LLM_KEY") or "none", env("OWN_LLM_MODEL", "own"), env("OWN_LLM_VISION", "0"),
-            input_budget=int(env("OWN_LLM_INPUT_BUDGET", "3500")))
+            "AKKAIYN", own_url.rstrip("/").removesuffix("/chat/completions"),
+            env("OWN_LLM_KEY") or "none", env("OWN_LLM_MODEL", "own"), env("OWN_LLM_VISION", "1"),
+            input_budget=int(env("OWN_LLM_INPUT_BUDGET", "6000")))
         own.client = httpx.AsyncClient(timeout=httpx.Timeout(900, connect=30))
         own.max_tokens = int(env("OWN_LLM_MAX_TOKENS", "700"))
         own.gradio = ".hf.space" in own.base and "/v1" not in own.base  # Space на ZeroGPU: через Gradio API
         found["own"] = own
+    if env("LLM_ONLY_OWN", "1") == "1" and "own" in found:
+        return [found["own"]]  # только своя модель на Hugging Face, сторонние ИИ отключены
     order = [s.strip().lower() for s in env("LLM_ORDER", "groq,cerebras,gemini,nvidia,openrouter,own").split(",") if s.strip()]
     out = [found[k] for k in order if k in found] + [p for k, p in found.items() if k not in order]
     return out
@@ -443,7 +446,9 @@ class Brain:
             waits = [p.cool_until - time.time() for p in self.providers]
             reset = max(5, int(min(waits))) if waits else 60
             daily = all(getattr(e, "kind", "") == "provider_day" for e in limit_errs) and limit_errs
-            raise LimitError("Общий лимит ИИ исчерпан" + (" на сегодня." if daily else " у всех провайдеров."),
+            msg = ("Модель AKKAIYN сейчас занята или загружается. Попробуй через минуту." if len(self.providers) == 1
+                   else "Общий лимит ИИ исчерпан" + (" на сегодня." if daily else " у всех провайдеров."))
+            raise LimitError(msg,
                              reset_in=reset, kind="provider_day" if daily else "provider_min")
         if other_errs:
             raise BrainError("ИИ временно недоступен. Попробуй ещё раз через минуту.")
