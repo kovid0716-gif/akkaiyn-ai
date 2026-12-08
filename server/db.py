@@ -99,6 +99,14 @@ def init():
     if "chat_id" not in cols:
         q("ALTER TABLE messages ADD COLUMN chat_id INTEGER")
     q("CREATE INDEX IF NOT EXISTS messages_chat ON messages(chat_id, id)")
+    # вход через Google: у пользователя появился google_sub и email
+    ucols = [r["name"] for r in q("PRAGMA table_info(users)", many=True)] if not PG else \
+        [r["column_name"] for r in q("SELECT column_name FROM information_schema.columns WHERE table_name='users'", many=True)]
+    if "google_sub" not in ucols:
+        q("ALTER TABLE users ADD COLUMN google_sub TEXT")
+    if "email" not in ucols:
+        q("ALTER TABLE users ADD COLUMN email TEXT")
+    q("CREATE UNIQUE INDEX IF NOT EXISTS users_google ON users(google_sub)")
     # старые сообщения без чата — в чат «Первый разговор»
     for r in q("SELECT DISTINCT user_id FROM messages WHERE chat_id IS NULL", many=True):
         cid = chat_create(r["user_id"], "Первый разговор")
@@ -148,6 +156,14 @@ def user_by_login(login):
 
 def user_by_agent_key(key):
     return q("SELECT * FROM users WHERE agent_key=%s", (key,), one=True)
+
+
+def user_by_google(sub):
+    return q("SELECT * FROM users WHERE google_sub=%s", (sub,), one=True)
+
+
+def link_google(uid, sub, email):
+    q("UPDATE users SET google_sub=%s, email=%s WHERE id=%s", (sub, email, uid))
 
 
 def create_user(login, password, role="user", daily_limit=100):
