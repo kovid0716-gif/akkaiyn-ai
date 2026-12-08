@@ -144,6 +144,17 @@ def t_screenshot(a):
         scale = img.width / 1280
         img = img.resize((1280, round(img.height / scale)), Image.LANCZOS)
     SHOT.update(scale=scale, left=m["left"], top=m["top"])
+    try:  # отметить курсор мыши, чтобы ИИ видел, где он
+        from PIL import ImageDraw
+        cx, cy = gui().position()
+        cx, cy = (cx - m["left"]) / scale, (cy - m["top"]) / scale
+        if 0 <= cx < img.width and 0 <= cy < img.height:
+            d = ImageDraw.Draw(img)
+            d.ellipse((cx - 7, cy - 7, cx + 7, cy + 7), outline=(255, 40, 40), width=2)
+            d.line((cx - 11, cy, cx + 11, cy), fill=(255, 40, 40))
+            d.line((cx, cy - 11, cx, cy + 11), fill=(255, 40, 40))
+    except Exception:
+        pass
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=60)
     return (f"Скриншот {img.width}x{img.height} (экран {m['width']}x{m['height']}). "
@@ -197,8 +208,26 @@ def t_hotkey(a):
 
 
 def t_scroll(a):
-    gui().scroll(int(a.get("amount", -5)) * 120 if IS_WIN else int(a.get("amount", -5)))
+    pg = gui()
+    if a.get("x") is not None and a.get("y") is not None:
+        pg.moveTo(*to_screen(a["x"], a["y"]))
+    pg.scroll(int(a.get("amount", -5)) * 120 if IS_WIN else int(a.get("amount", -5)))
     return "Прокручено."
+
+
+def t_move(a):
+    x, y = to_screen(a["x"], a["y"])
+    gui().moveTo(x, y, duration=0.15)
+    return f"Курсор в ({x}, {y})."
+
+
+def t_drag(a):
+    pg = gui()
+    x1, y1 = to_screen(a["x1"], a["y1"])
+    x2, y2 = to_screen(a["x2"], a["y2"])
+    pg.moveTo(x1, y1)
+    pg.dragTo(x2, y2, duration=0.5, button="left")
+    return f"Перетащено из ({x1}, {y1}) в ({x2}, {y2})."
 
 
 def t_windows(a):
@@ -424,7 +453,7 @@ def dispatch(tool, args, cfg):
     table = {
         "system_info": t_info, "screenshot": t_screenshot, "list_windows": t_windows, "focus_window": t_focus,
         "ui_elements": t_ui_elements, "click_element": t_click_element, "click": t_click, "type_text": t_type,
-        "hotkey": t_hotkey, "scroll": t_scroll, "open": t_open, "list_dir": t_list_dir, "read_file": t_read,
+        "hotkey": t_hotkey, "scroll": t_scroll, "move_mouse": t_move, "drag": t_drag, "open": t_open, "list_dir": t_list_dir, "read_file": t_read,
         "run_command": lambda a: t_run(a, cfg), "write_file": lambda a: t_write(a, cfg),
     }
     if tool not in table:
