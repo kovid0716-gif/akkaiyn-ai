@@ -34,6 +34,11 @@ CREATE TABLE IF NOT EXISTS usage (user_id INTEGER NOT NULL, day TEXT NOT NULL, c
 CREATE TABLE IF NOT EXISTS chats (id {pk}, user_id INTEGER NOT NULL, title TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, updated_at DOUBLE PRECISION NOT NULL);
 CREATE INDEX IF NOT EXISTS chats_user ON chats(user_id, updated_at);
 CREATE TABLE IF NOT EXISTS docs (user_id INTEGER NOT NULL, name TEXT NOT NULL, pages TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, PRIMARY KEY(user_id, name));
+CREATE TABLE IF NOT EXISTS msg_log (user_id INTEGER NOT NULL, ts DOUBLE PRECISION NOT NULL);
+CREATE INDEX IF NOT EXISTS msg_log_user ON msg_log(user_id, ts);
+CREATE TABLE IF NOT EXISTS user_win (user_id INTEGER PRIMARY KEY, start DOUBLE PRECISION NOT NULL);
+CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, user_id INTEGER NOT NULL, body TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL);
 CREATE TABLE IF NOT EXISTS chat_docs (user_id INTEGER NOT NULL, chat_id INTEGER NOT NULL, name TEXT NOT NULL, pages TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, PRIMARY KEY(user_id, chat_id, name));
 """
 
@@ -107,6 +112,11 @@ def init():
         q("ALTER TABLE users ADD COLUMN google_sub TEXT")
     if "email" not in ucols:
         q("ALTER TABLE users ADD COLUMN email TEXT")
+    # согласие на обучение модели: NULL — ещё не спрашивали, 0 — нет, 1 — да
+    if "train_consent" not in ucols:
+        q("ALTER TABLE users ADD COLUMN train_consent INTEGER")
+    if "consent_at" not in ucols:
+        q("ALTER TABLE users ADD COLUMN consent_at DOUBLE PRECISION")
     q("CREATE UNIQUE INDEX IF NOT EXISTS users_google ON users(google_sub)")
     # старые сообщения без чата — в чат «Первый разговор»
     for r in q("SELECT DISTINCT user_id FROM messages WHERE chat_id IS NULL", many=True):
@@ -174,7 +184,7 @@ def create_user(login, password, role="user", daily_limit=100):
 
 
 def update_user(uid, **fields):
-    allowed = {"daily_limit", "blocked", "auto_approve", "pass_hash", "agent_key"}
+    allowed = {"daily_limit", "blocked", "auto_approve", "pass_hash", "agent_key", "train_consent", "consent_at"}
     sets = [(k, v) for k, v in fields.items() if k in allowed]
     if not sets:
         return
@@ -353,3 +363,65 @@ def cdoc_all(uid, cid):
         return {}
     return {r["name"]: json.loads(r["pages"]) for r in q(
         "SELECT name, pages FROM chat_docs WHERE user_id=%s AND chat_id=%s ORDER BY created_at", (uid, cid), many=True)}
+
+
+# ---------------------------------------------------------------- настройки сервера и push-подписки
+def kv_get(k):
+    r = q("SELECT v FROM kv WHERE k=%s", (k,), one=True)
+    return r["v"] if r else None
+
+
+def kv_set(k, v):
+    q("DELETE FROM kv WHERE k=%s", (k,))
+    q("INSERT INTO kv (k, v) VALUES (%s,%s)", (k, v))
+
+
+def push_add(uid, sub):
+    ep = str(sub.get("endpoint", ""))[:600]
+    q("DELETE FROM push_subs WHERE endpoint=%s", (ep,))
+    q("INSERT INTO push_subs (endpoint, user_id, body, created_at) VALUES (%s,%s,%s,%s)",
+      (ep, uid, json.dumps(sub), time.time()))
+    rows = q("SELECT endpoint FROM push_subs WHERE user_id=%s ORDER BY created_at DESC", (uid,), many=True)
+    for r in rows[5:]:
+        q("DELETE FROM push_subs WHERE endpoint=%s", (r["endpoint"],))
+
+
+def push_list(uid):
+    return [json.loads(r["body"]) for r in q("SELECT body FROM push_subs WHERE user_id=%s", (uid,), many=True)]
+
+
+def push_del(endpoint):
+    q("DELETE FROM push_subs WHERE endpoint=%s", (str(endpoint)[:600],))
+
+
+# ---------------------------------------------------------------- лимиты: окно 5 часов и неделя (с понедельника)
+WINDOW = 5 * 3600
+
+
+def week_start(now=None):
+    d = datetime.fromtimestamp(now or time.time(), TZ)
+    monday = (d - timedelta(days=d.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    return monday.timestamp()
+
+
+def limits_state(uid, now=None):
+    """Сколько сообщений в текущем 5-часовом окне и за неделю, и когда сброс."""
+    now = now or time.time()
+    w = q("SELECT start FROM user_win WHERE user_id=%s", (uid,), one=True)
+    start = w["start"] if w and now - w["start"] < WINDOW else None
+    h5 = q("SELECT COUNT(*) AS n FROM msg_log WHERE user_id=%s AND ts>=%s", (uid, start), one=True)["n"] if start else 0
+    ws = week_start(now)
+    wk = q("SELECT COUNT(*) AS n FROM msg_log WHERE user_id=%s AND ts>=%s", (uid, ws), one=True)["n"]
+    return {"h5": int(h5), "h5_reset": int(start + WINDOW - now) if start else WINDOW,
+            "h5_started": bool(start), "week": int(wk), "week_reset": int(ws + 7 * 86400 - now)}
+
+
+def log_message(uid, now=None):
+    """Учесть сообщение. Первое сообщение после сброса открывает новое 5-часовое окно."""
+    now = now or time.time()
+    w = q("SELECT start FROM user_win WHERE user_id=%s", (uid,), one=True)
+    if not w or now - w["start"] >= WINDOW:
+        q("DELETE FROM user_win WHERE user_id=%s", (uid,))
+        q("INSERT INTO user_win (user_id, start) VALUES (%s,%s)", (uid, now))
+    q("INSERT INTO msg_log (user_id, ts) VALUES (%s,%s)", (uid, now))
+    q("DELETE FROM msg_log WHERE user_id=%s AND ts<%s", (uid, now - 15 * 86400))
