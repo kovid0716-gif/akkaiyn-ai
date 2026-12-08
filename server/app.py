@@ -1157,6 +1157,52 @@ async def verify_google(credential):
     return t["sub"], t.get("email", ""), t.get("given_name") or t.get("name") or ""
 
 
+# ---------------------------------------------------------------- вход в приложение через обычный браузер
+# Google не пускает входить во встроенных окнах приложений, поэтому приложение для Windows открывает
+# сайт в обычном браузере, человек входит там, а приложение забирает новую сессию по одноразовому коду.
+DESKTOP_CODES = {}   # code -> {"t": время, "token": сессия или None}
+
+
+def _desktop_gc():
+    now = time.time()
+    for c in [c for c, v in DESKTOP_CODES.items() if now - v["t"] > 600]:
+        DESKTOP_CODES.pop(c, None)
+
+
+@app.post("/api/desktop-login/start")
+async def desktop_login_start(request: Request):
+    throttle("dl:" + (request.client.host if request.client else "?"), limit=20, window=600)
+    _desktop_gc()
+    code = secrets.token_urlsafe(24)
+    DESKTOP_CODES[code] = {"t": time.time(), "token": None}
+    base = str(request.base_url).rstrip("/")
+    if not re.search(r"//(localhost|127\.0\.0\.1)", base):
+        base = base.replace("http://", "https://", 1)   # Render отдаёт сайт по https
+    return {"code": code, "url": base + "/?desktop_login=" + code}
+
+
+@app.post("/api/desktop-login/complete")
+async def desktop_login_complete(data: dict = Body(...), authorization: str = Header("")):
+    user = await current_user(authorization)
+    _desktop_gc()
+    item = DESKTOP_CODES.get(str(data.get("code", "")))
+    if not item:
+        raise HTTPException(404, "Ссылка для входа устарела. Нажми «Войти через Google» в приложении ещё раз.")
+    item["token"] = await db.run(db.new_session, user["id"])   # отдельная сессия для приложения
+    return {"ok": True}
+
+
+@app.get("/api/desktop-login/poll")
+async def desktop_login_poll(code: str):
+    item = DESKTOP_CODES.get(code)
+    if not item:
+        raise HTTPException(404, "нет такого кода")
+    if not item["token"]:
+        return {"ready": False}
+    DESKTOP_CODES.pop(code, None)
+    return {"ready": True, "token": item["token"]}
+
+
 async def free_login(email, name):
     base = re.sub(r"[^A-Za-z0-9_.\-]", "", (email.split("@")[0] or name or "user"))[:24] or "user"
     if len(base) < 3:
