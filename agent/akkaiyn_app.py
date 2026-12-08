@@ -122,7 +122,7 @@ def single_instance():
 
 def open_panel(server):
     """Открывает панель отдельным окном (как приложение), без вкладок браузера."""
-    url = server.rstrip("/") + "/"
+    url = server.rstrip("/") + "/?app=pc"
     if IS_WIN:
         cands = [shutil.which("msedge"),
                  r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
