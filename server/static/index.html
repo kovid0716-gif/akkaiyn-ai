@@ -354,6 +354,33 @@ body.mode-pc #pcToggle,body.mode-pc #pcBox{display:none!important}
 .psGrid button{padding:14px 10px;border-radius:14px;border:1px solid var(--line2);background:rgba(255,255,255,.05);color:inherit;font:inherit;font-size:14px;text-align:left;cursor:pointer}
 .psGrid button:disabled{opacity:.4}
 body.mode-phone #pcPill{cursor:pointer}
+#bpane{width:min(46vw,760px);flex:none;display:flex;flex-direction:column;border:1px solid var(--line2);border-radius:18px;background:#0e1016;overflow:hidden}
+#bpane.hidden{display:none}
+.bp-top{display:flex;align-items:center;gap:6px;padding:8px 8px 0 10px}
+.bp-tabs{flex:1;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.bp-tabs span{max-width:180px;padding:7px 12px;border-radius:10px 10px 0 0;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);background:rgba(255,255,255,.03)}
+.bp-tabs span.on{background:#1a1d26;color:var(--text)}
+.bp-url{display:flex;align-items:center;gap:8px;margin:0 8px;padding:8px 12px;border-radius:0 10px 10px 10px;background:#1a1d26;font-size:13px;color:#c7ccd8;min-width:0}
+.bp-url svg{width:14px;height:14px;flex:none;opacity:.6}.bp-url span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bp-view{flex:1;min-height:0;overflow:auto;margin:8px;border-radius:10px;background:#fff;position:relative}
+.bp-view img{width:100%;display:block}.bp-view img:not([src]){display:none}
+.bp-empty{position:absolute;inset:0;display:grid;place-items:center;padding:30px;text-align:center;color:#6b7280;font-size:14px;background:#11131a}
+.bp-status{display:flex;align-items:center;gap:8px;padding:0 14px 12px;font-size:12.5px;color:var(--muted)}
+.bp-status .dot,#bPill .dot{width:8px;height:8px;border-radius:50%;background:#5d6372;flex:none}
+.bp-status.run .dot,#bPill.run .dot{background:#4cc38a;animation:pfp .7s infinite alternate}
+.bp-status.error .dot{background:#e5484d}
+#bPill{border:0;cursor:pointer;font:inherit;color:inherit}
+@media (max-width:900px){#bpane{position:fixed;inset:0;z-index:55;width:auto;border-radius:0;border:0}
+  #bpane .bp-top{padding-top:calc(8px + env(safe-area-inset-top))}}
+.helpers{border:1px solid var(--line2);border-radius:16px;padding:10px 12px;margin:8px 0;background:rgba(255,255,255,.03)}
+.helpers .hh{font-size:12.5px;color:var(--muted);margin-bottom:6px;font-weight:600}
+.hrow{display:flex;gap:10px;padding:8px 0;border-top:1px solid rgba(255,255,255,.05)}.hrow:first-of-type{border-top:0}
+.hrow .hs{width:16px;height:16px;flex:none;margin-top:2px;border-radius:50%;border:2px solid #5d6372}
+.hrow.run .hs{border-color:#8fb6ff;border-top-color:transparent;animation:hspin .8s linear infinite}
+.hrow.done .hs{border-color:#4cc38a;background:#4cc38a}.hrow.error .hs{border-color:#e5484d;background:#e5484d}
+@keyframes hspin{to{transform:rotate(360deg)}}
+.hrow .hb{min-width:0;flex:1}.hrow b{font-size:14px}.hrow small{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
+.hrow details{margin-top:4px;font-size:13.5px}.hrow summary{cursor:pointer;color:#8fb6ff;font-size:12.5px}
 </style>
 </head>
 <body>
@@ -401,6 +428,7 @@ body.mode-phone #pcPill{cursor:pointer}
       <button class="ib" id="menuBtn" title="Чаты"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h10M4 17h16"/></svg></button>
       <button class="ib" id="sideOpen" title="Показать панель"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
       <div id="chatTitle">Новый чат</div>
+      <button class="pill hidden" id="bPill" title="Браузер AKKAIYN"><span class="dot live"></span><span class="lbl">Браузер</span></button>
       <span class="pill" id="pcPill"><span class="dot" id="pcdot2"></span><span class="lbl" id="pcPillTxt">ПК офлайн</span></span>
       <button class="ib hidden" id="contBtn" title="Продолжить в новом чате" aria-label="Продолжить в новом чате"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h12"/><path d="m12 6 6 6-6 6"/><path d="M20 5v14"/></svg></button>
       <button class="ib" id="newBtn2" title="Новый чат"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
@@ -426,6 +454,15 @@ body.mode-phone #pcPill{cursor:pointer}
       <div class="hint">AKKAIYN может ошибаться. Проверяйте важное.</div>
     </div>
   </main>
+  <aside id="bpane" class="hidden" aria-label="Браузер AKKAIYN">
+    <div class="bp-top">
+      <div class="bp-tabs" id="bpTabs"></div>
+      <button class="ib" id="bpClose" title="Скрыть браузер"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="bp-url"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span id="bpUrl">—</span></div>
+    <div class="bp-view"><img id="bpImg" alt=""><div class="bp-empty" id="bpEmpty">Здесь появится браузер AKKAIYN, когда он откроет сайт на твоём компьютере.</div></div>
+    <div class="bp-status" id="bpStatus"><span class="dot"></span><span id="bpAct">Ожидание</span></div>
+  </aside>
 </div>
 
 <!-- личный кабинет -->
@@ -813,7 +850,9 @@ const TOOL_RU = {system_info:'Сведения о ПК', screenshot:'Скрин�
   open:'Открытие', run_command:'Команда', list_dir:'Папка', read_file:'Чтение файла', write_file:'Запись файла',
   list_documents:'Документы', read_document:'Чтение документа', search_documents:'Поиск в документах', web_search:'Поиск в интернете',
   remember:'Запоминаю', forget:'Забываю', use_skill:'Навык', generate_image:'Рисую картинку', wait:'Жду',
-  move_mouse:'Курсор', drag:'Перетаскивание'};
+  move_mouse:'Курсор', drag:'Перетаскивание', helpers:'Мини-помощники', browser_open:'Браузер: открываю', browser_read:'Браузер: читаю страницу',
+  browser_click:'Браузер: нажимаю', browser_type:'Браузер: ввожу текст', browser_scroll:'Браузер: прокрутка', browser_back:'Браузер: назад',
+  browser_tabs:'Браузер: вкладки', browser_switch:'Браузер: вкладка', browser_close:'Браузер: закрываю вкладку', browser_screenshot:'Браузер: снимок'};
 function handle(e){
   switch (e.type) {
     case 'user': {
@@ -829,6 +868,18 @@ function handle(e){
     case 'assistant': addBot(e.text); if (speakNext) { speakNext = false; speak(e.text) } break;
     case 'note': add('note', md(e.text)); break;
     case 'sys': add('sys', esc(e.text)); break;
+    case 'browser': showBrowser(e); break;
+    case 'helpers': {
+      const box = add('helpers', `<div class="hh">Мини-помощники · ${e.items.length}</div>` + e.items.map(it =>
+        `<div class="hrow run" data-h="${esc(e.group)}-${it.id}"><span class="hs"></span><div class="hb"><b>${esc(it.name)}</b><small class="hn">${esc(it.task)}</small><div class="hr"></div></div></div>`).join(''));
+      box.dataset.group = e.group; scroll(); break;
+    }
+    case 'helper': {
+      const row = col.querySelector(`[data-h="${CSS.escape(e.group + '-' + e.id)}"]`); if (!row) break;
+      row.className = 'hrow ' + e.status; row.querySelector('.hn').textContent = e.note || '';
+      if (e.result) row.querySelector('.hr').innerHTML = `<details><summary>Итог</summary><div class="md">${md(e.result)}</div></details>`;
+      break;
+    }
     case 'error': add('err', esc(e.text)); break;
     case 'doc': add('sys', '📄 Загружен ' + esc(e.name) + ' · ' + e.pages + ' стр.'); break;
     case 'agent': add('sys', e.online ? '🟢 Компьютер ' + esc(e.host || '') + ' подключился' : '🔴 Компьютер отключился'); break;
@@ -1196,6 +1247,23 @@ if (!standalone && /iphone|ipad/i.test(navigator.userAgent)) {
   $('#installBtn').onclick = () => alert('Чтобы установить: нажми «Поделиться» внизу Safari → «На экран „Домой“».');
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+/* ---------- браузер AKKAIYN: живая панель ---------- */
+let bpClosedByUser = false;
+function showBrowser(e){
+  $('#bPill').classList.remove('hidden');
+  const st = $('#bpStatus'); st.className = 'bp-status ' + (e.state || '');
+  $('#bPill').classList.toggle('run', e.state === 'run');
+  if (e.state === 'run') $('#bpAct').textContent = 'AKKAIYN: ' + (e.action || 'работает…');
+  else if (e.state === 'error') $('#bpAct').textContent = e.action || 'Ошибка';
+  else $('#bpAct').textContent = e.title ? 'Готово · ' + e.title : 'Готово';
+  if (e.url) $('#bpUrl').textContent = e.url;
+  if (e.tabs) $('#bpTabs').innerHTML = e.tabs.map(t => `<span class="${t.active ? 'on' : ''}" title="${esc(t.url)}">${esc(t.title || t.url)}</span>`).join('');
+  if (e.image) { $('#bpImg').src = 'data:image/jpeg;base64,' + e.image; $('#bpEmpty').style.display = 'none' }
+  if (!e.quiet && !bpClosedByUser && APP_MODE !== 'phone') $('#bpane').classList.remove('hidden');
+}
+$('#bpClose').onclick = () => { $('#bpane').classList.add('hidden'); bpClosedByUser = true };
+$('#bPill').onclick = () => { bpClosedByUser = false; $('#bpane').classList.toggle('hidden') };
 
 /* ---------- согласие на обучение модели (спрашиваем один раз) ---------- */
 let consentAsked = false;
