@@ -1,0 +1,39 @@
+plugins { id 'com.android.application' }
+
+def host = "akkaiyn-ai.onrender.com"
+
+android {
+    namespace 'kz.ainexus.akkaiyn'
+    compileSdk 35
+    defaultConfig {
+        applicationId "kz.ainexus.akkaiyn"
+        minSdk 24
+        targetSdk 35
+        versionCode((System.getenv("VERSION_CODE") ?: "1").toInteger())
+        versionName "1.0." + (System.getenv("VERSION_CODE") ?: "1")
+        manifestPlaceholders = [hostName: host, launchUrl: "https://" + host + "/?app=android"]
+        resValue "string", "appName", "AKKAIYN AI"
+    }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv("KEYSTORE_FILE") ?: "release.jks")
+            storePassword System.getenv("KEYSTORE_PASS") ?: ""
+            keyAlias System.getenv("KEY_ALIAS") ?: "akkaiyn"
+            keyPassword System.getenv("KEYSTORE_PASS") ?: ""
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}
