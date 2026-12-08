@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0e1016;color:#e8ebf2;font:13px "Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}
+.tabs{display:flex;align-items:flex-end;gap:2px;height:40px;padding:6px 6px 0;border-left:1px solid #1d2130}
+.tab{display:flex;align-items:center;gap:6px;max-width:210px;min-width:60px;height:34px;padding:0 6px 0 12px;border-radius:10px 10px 0 0;background:transparent;color:#9aa0ad;cursor:default}
+.tab.on{background:#1a1d26;color:#e8ebf2}.tab:hover:not(.on){background:#151821}
+.tab span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tab .x{width:20px;height:20px;border:0;border-radius:6px;background:none;color:inherit;font-size:13px;line-height:1;opacity:.6}
+.tab .x:hover{background:#2a2f3c;opacity:1}
+.tab.ld span::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;border:2px solid #8fb6ff;border-top-color:transparent;animation:s .7s linear infinite;vertical-align:-1px}
+@keyframes s{to{transform:rotate(360deg)}}
+.plus,.ib{width:30px;height:30px;border:0;border-radius:8px;background:none;color:#c7ccd8;font-size:18px;display:grid;place-items:center}
+.plus:hover,.ib:hover:not(:disabled){background:#232736}.ib:disabled{opacity:.3}
+.sp{flex:1}
+.bar{display:flex;align-items:center;gap:2px;height:44px;padding:0 6px;background:#1a1d26;border-left:1px solid #1d2130}
+.ib svg{width:17px;height:17px}
+form{flex:1;display:flex;align-items:center;gap:8px;height:32px;margin:0 4px;padding:0 12px;border-radius:16px;background:#0e1016}
+form:focus-within{box-shadow:0 0 0 2px #3b6cf6}
+input{flex:1;min-width:0;border:0;outline:0;background:none;color:#e8ebf2;font:inherit;font-size:13.5px}
+</style></head><body>
+<div class="tabs" id="tabs"></div>
+<div class="bar">
+  <button class="ib" id="back" title="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+  <button class="ib" id="fwd" title="Вперёд"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+  <button class="ib" id="rel" title="Обновить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg></button>
+  <form id="f"><input id="u" placeholder="Адрес или поиск в Google" spellcheck="false" autocomplete="off"></form>
+  <button class="ib" id="ext" title="Открыть в обычном браузере"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></button>
+  <button class="ib" id="hide" title="Скрыть браузер"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+bui.onState(s => {
+  $('tabs').innerHTML = s.tabs.map(t => `<div class="tab ${t.active ? 'on' : ''} ${t.loading ? 'ld' : ''}" data-id="${t.id}" title="${esc(t.url)}"><span>${esc(t.title || 'Новая вкладка')}</span><button class="x" data-x="${t.id}" title="Закрыть">✕</button></div>`).join('')
+    + '<button class="plus" id="plus" title="Новая вкладка">+</button>';
+  $('tabs').querySelectorAll('.tab').forEach(el => el.onmousedown = e => { if (!e.target.dataset.x) bui.send({action:'switch', id:+el.dataset.id}) });
+  $('tabs').querySelectorAll('[data-x]').forEach(b => b.onclick = () => bui.send({action:'close', id:+b.dataset.x}));
+  $('plus').onclick = () => { bui.send({action:'new'}); setTimeout(() => $('u').focus(), 100) };
+  if (document.activeElement !== $('u')) $('u').value = s.url || '';
+  $('back').disabled = !s.canBack; $('fwd').disabled = !s.canForward;
+});
+$('f').onsubmit = e => { e.preventDefault(); bui.send({action:'navigate', url:$('u').value}); $('u').blur() };
+$('u').onfocus = () => setTimeout(() => $('u').select(), 0);
+$('back').onclick = () => bui.send({action:'back'});
+$('fwd').onclick = () => bui.send({action:'forward'});
+$('rel').onclick = () => bui.send({action:'reload'});
+$('ext').onclick = () => bui.send({action:'external'});
+$('hide').onclick = () => bui.send({action:'hide'});
+</script>
+</body></html>
