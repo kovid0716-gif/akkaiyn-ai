@@ -1,4 +1,5 @@
-"""Браузер AKKAIYN: отдельное окно Edge/Chrome, которым управляет ИИ через протокол DevTools.
+"""Браузер AKKAIYN: встроенный браузер — Edge/Chrome без окна (headless), его видно только в панели AKKAIYN.
+ИИ управляет им через протокол DevTools; пользователь кликает и печатает прямо в панели (browser_ui).
 
 Отдельный профиль (%APPDATA%/AKKAIYN/browser): входы на сайты сохраняются между запусками,
 личный браузер пользователя не трогается. Никаких тяжёлых библиотек: только HTTP и WebSocket.
@@ -78,17 +79,53 @@ def _find_exe():
     return next((c for c in cands if c and Path(c).exists()), None)
 
 
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+      "Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0")
+
+
+def _visible_wanted():
+    return os.environ.get("AKKAIYN_BROWSER_VISIBLE") == "1"
+
+
+def _shutdown():
+    """Закрыть уже запущенный браузер (например, старое видимое окно), чтобы перезапустить встроенным."""
+    try:
+        ver = _http("/json/version")
+        c = CDP(ver["webSocketDebuggerUrl"])
+        try:
+            c.call("Browser.close", {}, timeout=5)
+        except Exception:
+            pass
+        c.close()
+    except Exception:
+        pass
+    for _ in range(20):
+        time.sleep(0.25)
+        if not _alive():
+            return
+
+
 def ensure():
     if _alive():
-        return
+        try:
+            headless = "Headless" in (_http("/json/version") or {}).get("Browser", "") or STATE.get("headless")
+        except Exception:
+            headless = True
+        if headless or _visible_wanted():
+            return
+        _shutdown()  # было видимое окно — перезапускаем встроенным
     exe = _find_exe()
     if not exe:
         raise RuntimeError("Не найден Microsoft Edge или Google Chrome")
     PROFILE.mkdir(parents=True, exist_ok=True)
     flags = 0x08000000 if os.name == "nt" else 0
-    subprocess.Popen([exe, f"--remote-debugging-port={PORT}", f"--user-data-dir={PROFILE}",
-                      "--no-first-run", "--no-default-browser-check", "--window-size=1280,900",
-                      "--remote-allow-origins=*", "about:blank"], creationflags=flags)
+    args = [exe, f"--remote-debugging-port={PORT}", f"--user-data-dir={PROFILE}",
+            "--no-first-run", "--no-default-browser-check", "--window-size=1280,800",
+            "--remote-allow-origins=*", "--disable-features=Translate", "about:blank"]
+    if os.environ.get("AKKAIYN_BROWSER_VISIBLE") != "1":
+        args[1:1] = ["--headless=new", f"--user-agent={UA}"]  # встроенный: без окна, виден только в панели AKKAIYN
+        STATE["headless"] = True
+    subprocess.Popen(args, creationflags=flags)
     for _ in range(60):
         time.sleep(0.25)
         if _alive():
@@ -338,6 +375,58 @@ def t_shot(a):
         c.close()
 
 
-TOOLS = {"browser_open": t_open, "browser_read": t_read, "browser_click": t_click, "browser_type": t_type,
+KEYS = {"Enter": 13, "Backspace": 8, "Tab": 9, "Escape": 27, "Delete": 46, "ArrowLeft": 37, "ArrowUp": 38,
+        "ArrowRight": 39, "ArrowDown": 40, "Home": 36, "End": 35, "PageUp": 33, "PageDown": 34}
+
+
+def t_ui(a):
+    """Действия самого пользователя в панели: клик, ввод, клавиша, прокрутка, адрес, назад/вперёд/обновить."""
+    act = a.get("action")
+    if act == "tabs_new":
+        return t_open({"url": a.get("url") or "https://www.google.com", "new_tab": True})
+    if act == "tab":
+        return t_switch({"index": a.get("index")})
+    if act == "close":
+        return t_close({"index": a.get("index")})
+    if act == "navigate":
+        return t_open({"url": a.get("url", "")})
+    c = session()
+    try:
+        if act == "click":
+            w, h = c.js("[innerWidth, innerHeight]")
+            x, y = float(a.get("x", 0)) * w, float(a.get("y", 0)) * h
+            _click_at(c, x, y)
+            time.sleep(0.6)
+        elif act == "type":
+            c.call("Input.insertText", {"text": str(a.get("text", ""))[:2000]})
+        elif act == "key":
+            k = str(a.get("key", ""))
+            code = KEYS.get(k)
+            if code:
+                for t in ("keyDown", "keyUp"):
+                    c.call("Input.dispatchKeyEvent", {"type": t, "key": k, "code": k, "windowsVirtualKeyCode": code,
+                                                      "text": "\r" if (k == "Enter" and t == "keyDown") else ""})
+                if k == "Enter":
+                    time.sleep(0.8)
+        elif act == "scroll":
+            w, h = c.js("[innerWidth, innerHeight]")
+            c.call("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": w / 2, "y": h / 2, "deltaX": 0,
+                                                "deltaY": int(a.get("dy", 400))})
+            time.sleep(0.3)
+        elif act == "back":
+            c.js("history.back()")
+            time.sleep(0.8)
+        elif act == "forward":
+            c.js("history.forward()")
+            time.sleep(0.8)
+        elif act == "reload":
+            c.call("Page.reload", {})
+            _wait_load(c)
+        return _result(c, "ok")
+    finally:
+        c.close()
+
+
+TOOLS = {"browser_ui": t_ui, "browser_open": t_open, "browser_read": t_read, "browser_click": t_click, "browser_type": t_type,
          "browser_scroll": t_scroll, "browser_back": t_back, "browser_tabs": t_tabs, "browser_switch": t_switch,
          "browser_close": t_close, "browser_screenshot": t_shot}
