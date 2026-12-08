@@ -456,6 +456,9 @@ def dispatch(tool, args, cfg):
         "hotkey": t_hotkey, "scroll": t_scroll, "move_mouse": t_move, "drag": t_drag, "open": t_open, "list_dir": t_list_dir, "read_file": t_read,
         "run_command": lambda a: t_run(a, cfg), "write_file": lambda a: t_write(a, cfg),
     }
+    if tool.startswith("browser_"):
+        import browser  # браузер AKKAIYN (DevTools): открыть, прочитать, нажать, ввести
+        table.update(browser.TOOLS)
     if tool not in table:
         return {"ok": False, "result": f"Агент не знает инструмент {tool}"}
     try:
