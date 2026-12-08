@@ -360,8 +360,16 @@ body.mode-phone #pcPill{cursor:pointer}
 .bp-tabs{flex:1;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
 .bp-tabs span{max-width:180px;padding:7px 12px;border-radius:10px 10px 0 0;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);background:rgba(255,255,255,.03)}
 .bp-tabs span.on{background:#1a1d26;color:var(--text)}
-.bp-url{display:flex;align-items:center;gap:8px;margin:0 8px;padding:8px 12px;border-radius:0 10px 10px 10px;background:#1a1d26;font-size:13px;color:#c7ccd8;min-width:0}
-.bp-url svg{width:14px;height:14px;flex:none;opacity:.6}.bp-url span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bp-nav{display:flex;align-items:center;gap:2px;margin:0 8px;padding:4px;border-radius:0 10px 10px 10px;background:#1a1d26}
+.bp-nav .ib{width:32px;height:32px}.bp-nav .ib svg{width:17px;height:17px}
+.bp-url{flex:1;display:flex;align-items:center;gap:8px;padding:0 10px;margin:0;min-width:0;height:32px;border-radius:8px;background:#11131a}
+.bp-url svg{width:13px;height:13px;flex:none;opacity:.6}
+.bp-url input{flex:1;min-width:0;background:none;border:0;outline:0;color:#c7ccd8;font:inherit;font-size:13px;padding:0}
+.bp-tabs span{cursor:pointer}
+.bp-typebar{display:flex;gap:4px;margin:0 8px 8px;padding:4px;border-radius:10px;background:#1a1d26}
+.bp-typebar input{flex:1;min-width:0;background:#11131a;border:0;border-radius:8px;color:#c7ccd8;font:inherit;font-size:13px;padding:0 10px;height:32px;outline:0}
+.bp-typebar .ib{width:32px;height:32px;font-size:15px}
+.bp-view{cursor:pointer;outline:0}.bp-view:focus{box-shadow:0 0 0 2px #3b6cf6 inset}
 .bp-view{flex:1;min-height:0;overflow:auto;margin:8px;border-radius:10px;background:#fff;position:relative}
 .bp-view img{width:100%;display:block}.bp-view img:not([src]){display:none}
 .bp-empty{position:absolute;inset:0;display:grid;place-items:center;padding:30px;text-align:center;color:#6b7280;font-size:14px;background:#11131a}
@@ -459,8 +467,15 @@ body.mode-phone #pcPill{cursor:pointer}
       <div class="bp-tabs" id="bpTabs"></div>
       <button class="ib" id="bpClose" title="Скрыть браузер"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
-    <div class="bp-url"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span id="bpUrl">—</span></div>
-    <div class="bp-view"><img id="bpImg" alt=""><div class="bp-empty" id="bpEmpty">Здесь появится браузер AKKAIYN, когда он откроет сайт на твоём компьютере.</div></div>
+    <div class="bp-nav">
+      <button class="ib" data-nav="back" title="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <button class="ib" data-nav="forward" title="Вперёд"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+      <button class="ib" data-nav="reload" title="Обновить"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg></button>
+      <form class="bp-url" id="bpForm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><input id="bpUrl" placeholder="Адрес или поиск" autocomplete="off" spellcheck="false"></form>
+      <button class="ib" data-nav="tabs_new" title="Новая вкладка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+    <div class="bp-view" id="bpView" tabindex="0"><img id="bpImg" alt="" draggable="false"><div class="bp-empty" id="bpEmpty">Встроенный браузер AKKAIYN. Введи адрес сверху или попроси AKKAIYN открыть сайт. Здесь можно кликать, печатать и листать.</div></div>
+    <form class="bp-typebar" id="bpTypeForm"><input id="bpTypeIn" placeholder="Напечатать в выбранное поле страницы" autocomplete="off"><button class="ib" type="submit" title="Ввести">⌨</button><button class="ib" type="button" id="bpEnter" title="Enter">↵</button></form>
     <div class="bp-status" id="bpStatus"><span class="dot"></span><span id="bpAct">Ожидание</span></div>
   </aside>
 </div>
@@ -1257,13 +1272,44 @@ function showBrowser(e){
   if (e.state === 'run') $('#bpAct').textContent = 'AKKAIYN: ' + (e.action || 'работает…');
   else if (e.state === 'error') $('#bpAct').textContent = e.action || 'Ошибка';
   else $('#bpAct').textContent = e.title ? 'Готово · ' + e.title : 'Готово';
-  if (e.url) $('#bpUrl').textContent = e.url;
-  if (e.tabs) $('#bpTabs').innerHTML = e.tabs.map(t => `<span class="${t.active ? 'on' : ''}" title="${esc(t.url)}">${esc(t.title || t.url)}</span>`).join('');
+  if (e.url && document.activeElement !== $('#bpUrl')) $('#bpUrl').value = e.url;
+  if (e.tabs) {
+    $('#bpTabs').innerHTML = e.tabs.map(t => `<span class="${t.active ? 'on' : ''}" data-tab="${t.i}" title="${esc(t.url)}">${esc(t.title || t.url)}</span>`).join('');
+    $('#bpTabs').querySelectorAll('[data-tab]').forEach(x => x.onclick = () => bpSend({action:'tab', index: +x.dataset.tab}));
+  }
+  if (e.user || e.state !== 'run') bpWaiting = false;
   if (e.image) { $('#bpImg').src = 'data:image/jpeg;base64,' + e.image; $('#bpEmpty').style.display = 'none' }
   if (!e.quiet && !bpClosedByUser && APP_MODE !== 'phone') $('#bpane').classList.remove('hidden');
 }
 $('#bpClose').onclick = () => { $('#bpane').classList.add('hidden'); bpClosedByUser = true };
+/* пользователь сам управляет встроенным браузером: клик, ввод, прокрутка, адрес */
+let bpWaiting = false, bpTypeBuf = '', bpTypeTimer = null, bpWheel = 0, bpWheelTimer = null;
+function bpSend(o){ if (!(last && last.agent && last.agent.online)) { toast('Компьютер не подключён: запусти AKKAIYN на ПК'); return } bpWaiting = true; sendJ({type:'browser_ui', ...o}) }
+document.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => bpSend({action: b.dataset.nav}));
+$('#bpForm').onsubmit = e => { e.preventDefault(); const u = $('#bpUrl').value.trim(); if (u) { bpSend({action:'navigate', url:u}); $('#bpUrl').blur() } };
+$('#bpImg').onclick = e => { const r = e.target.getBoundingClientRect(); $('#bpView').focus({preventScroll:true});
+  bpSend({action:'click', x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height}) };
+$('#bpTypeForm').onsubmit = e => { e.preventDefault(); const t = $('#bpTypeIn').value; if (t) { bpSend({action:'type', text:t}); $('#bpTypeIn').value = '' } };
+$('#bpEnter').onclick = () => bpSend({action:'key', key:'Enter'});
+function bpFlushType(){ if (bpTypeBuf) { const t = bpTypeBuf; bpTypeBuf = ''; bpSend({action:'type', text:t}) } }
+$('#bpView').addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key.length === 1) { e.preventDefault(); bpTypeBuf += e.key; clearTimeout(bpTypeTimer); bpTypeTimer = setTimeout(bpFlushType, 350); return }
+  if (['Enter','Backspace','Tab','Escape','Delete','ArrowLeft','ArrowUp','ArrowRight','ArrowDown','Home','End','PageUp','PageDown'].includes(e.key)) {
+    e.preventDefault(); bpFlushType(); bpSend({action:'key', key:e.key}) }
+});
+$('#bpView').addEventListener('paste', e => { const t = e.clipboardData.getData('text'); if (t) { e.preventDefault(); bpFlushType(); bpSend({action:'type', text:t}) } });
+$('#bpView').addEventListener('wheel', e => { if (!$('#bpImg').getAttribute('src')) return; e.preventDefault(); bpWheel += e.deltaY;
+  clearTimeout(bpWheelTimer); bpWheelTimer = setTimeout(() => { const dy = Math.max(-2400, Math.min(2400, bpWheel)); bpWheel = 0; bpSend({action:'scroll', dy}) }, 200) }, {passive:false});
+/* живое обновление, пока панель открыта */
+setInterval(() => {
+  if ($('#bpane').classList.contains('hidden') || document.visibilityState !== 'visible' || bpWaiting || busy) return;
+  if (!(last && last.agent && last.agent.online) || !$('#bpImg').getAttribute('src')) return;
+  bpWaiting = true; sendJ({type:'browser_ui', action:'refresh'}); setTimeout(() => { bpWaiting = false }, 8000);
+}, 2500);
 $('#bPill').onclick = () => { bpClosedByUser = false; $('#bpane').classList.toggle('hidden') };
+/* кнопка «Браузер» видна всегда на ПК и сайте — открыть встроенный браузер самому */
+$('#bPill').classList.remove('hidden');
 
 /* ---------- согласие на обучение модели (спрашиваем один раз) ---------- */
 let consentAsked = false;
