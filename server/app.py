@@ -48,16 +48,22 @@ async def keep_awake():
     """Render засыпает после 15 минут без входящих запросов.
     Сервер сам стучится на свой публичный адрес каждые 9 минут."""
     import httpx
-    url = (os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("SELF_URL") or "").rstrip("/")
+    host = os.environ.get("SPACE_HOST")  # Hugging Face Spaces
+    url = (os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("SELF_URL")
+           or (f"https://{host}" if host else "")).rstrip("/")
     if not url:
         return
     await asyncio.sleep(30)
     async with httpx.AsyncClient(timeout=30) as client:
         while True:
-            try:
-                await client.get(url + "/health", headers={"User-Agent": "akkaiyn-keepalive"})
-            except Exception:
-                pass
+            own = (os.environ.get("OWN_LLM_URL") or "").rstrip("/").removesuffix("/v1")
+            for u in (url + "/health", own + "/gradio_api/info" if own else ""):
+                if not u:
+                    continue
+                try:  # будим и свой сервер, и Space со своей моделью
+                    await client.get(u, headers={"User-Agent": "akkaiyn-keepalive"})
+                except Exception:
+                    pass
             await asyncio.sleep(9 * 60)
 
 
@@ -151,6 +157,8 @@ async def keep(st, msg):
             stored = {"role": "user", "content": (text + f"\n[фото: {n}]").strip()}
         else:
             stored = {"role": "user", "content": "[скриншот]"}
+    if any(k.startswith("_") for k in stored):
+        stored = {k: v for k, v in stored.items() if not k.startswith("_")}
     await db.run(db.add_message, st.uid, stored, st.chat_id)
 
 
