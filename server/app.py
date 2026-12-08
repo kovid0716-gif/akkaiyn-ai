@@ -264,13 +264,45 @@ def seconds_to_midnight():
     return int((nxt - now).total_seconds())
 
 
+LIMIT_5H = int(os.environ.get("LIMIT_5H", "40"))      # сообщений за 5 часов (окно открывается первым сообщением)
+LIMIT_WEEK = int(os.environ.get("LIMIT_WEEK", "400"))  # сообщений за неделю (сброс в понедельник 00:00)
+
+
+def fmt_wait(sec):
+    sec = max(60, int(sec))
+    d, h, m = sec // 86400, sec % 86400 // 3600, sec % 3600 // 60
+    return (f"{d} д " if d else "") + (f"{h} ч " if h else "") + (f"{m} мин" if m and not d else "")
+
+
+async def usage_info(user):
+    """Лимиты пользователя. daily_limit=0 у владельца/избранных — без ограничений."""
+    s = await db.run(db.limits_state, user["id"])
+    unlimited = not user.get("daily_limit")
+    return {"unlimited": unlimited,
+            "h5": {"used": s["h5"], "limit": 0 if unlimited else LIMIT_5H, "reset_in": s["h5_reset"], "started": s["h5_started"]},
+            "week": {"used": s["week"], "limit": 0 if unlimited else LIMIT_WEEK, "reset_in": s["week_reset"]}}
+
+
+def limit_hit(u):
+    """Текст и тип исчерпанного лимита или None."""
+    if u["unlimited"]:
+        return None
+    w, h = u["week"], u["h5"]
+    if w["used"] >= w["limit"]:
+        return {"kind": "week", "reset_in": w["reset_in"],
+                "text": f"Недельный лимит исчерпан: {w['used']} из {w['limit']} сообщений. Сброс в понедельник, через {fmt_wait(w['reset_in'])}."}
+    if h["used"] >= h["limit"]:
+        return {"kind": "h5", "reset_in": h["reset_in"],
+                "text": f"Лимит на 5 часов исчерпан: {h['used']} из {h['limit']} сообщений. Сброс через {fmt_wait(h['reset_in'])}."}
+    return None
+
+
 async def status_payload(st):
     user = await db.run(db.get_user, st.uid)
-    used = await db.run(db.usage_today, st.uid)
     return {"type": "status", "busy": st.busy, "auto_approve": st.auto_approve, "docs": list(st.docs),
             "vision": brain.vision, "login": st.login, "role": user["role"],
             "agent": {"online": st.agent is not None, **({k: st.agent_info.get(k) for k in ("host", "os", "screen")} if st.agent else {})},
-            "usage": {"used": used, "limit": user["daily_limit"], "reset_in": seconds_to_midnight()},
+            "usage": await usage_info(user),
             "providers": brain.status(),
             "limit_block": {**st.limit_block, "reset_in": int(st.limit_block["until"] - time.time())}
             if st.limit_block and st.limit_block["until"] > time.time() else None,
@@ -279,6 +311,62 @@ async def status_payload(st):
 
 async def send_status(st):
     await send(st, await status_payload(st), keep=False)
+
+
+# ---------------------------------------------------------------- push-уведомления на телефон
+_vapid = {}
+
+
+async def vapid():
+    """Ключи VAPID: создаются один раз и хранятся в базе."""
+    if not _vapid:
+        priv, pub = await db.run(db.kv_get, "vapid_private"), await db.run(db.kv_get, "vapid_public")
+        if not priv or not pub:
+            import base64
+            from cryptography.hazmat.primitives import serialization
+            from py_vapid import Vapid01
+            v = Vapid01()
+            v.generate_keys()
+            priv = base64.urlsafe_b64encode(v.private_key.private_bytes(
+                serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())).decode().rstrip("=")
+            pub = base64.urlsafe_b64encode(v.public_key.public_bytes(
+                serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)).decode().rstrip("=")
+            await db.run(db.kv_set, "vapid_private", priv)
+            await db.run(db.kv_set, "vapid_public", pub)
+        _vapid.update(private=priv, public=pub)
+    return _vapid
+
+
+def someone_watching(st):
+    return any(getattr(w, "_visible", True) for w in st.panels)
+
+
+async def push(st, title, body, tag="akkaiyn"):
+    """Уведомление на телефон, если сейчас никто не смотрит на чат."""
+    if someone_watching(st):
+        return
+    subs = await db.run(db.push_list, st.uid)
+    if not subs:
+        return
+    keys = await vapid()
+    data = json.dumps({"title": title, "body": " ".join(str(body).split())[:180], "tag": tag}, ensure_ascii=False)
+
+    def run():
+        from pywebpush import WebPushException, webpush
+        for sub in subs:
+            try:
+                webpush(subscription_info=sub, data=data, vapid_private_key=keys["private"],
+                        vapid_claims={"sub": "mailto:akkaiyn@akkaiyn.app"}, ttl=3600)
+            except WebPushException as e:
+                code = getattr(getattr(e, "response", None), "status_code", 0)
+                if code in (404, 410):
+                    db.push_del(sub.get("endpoint", ""))
+            except Exception:
+                pass
+    try:
+        await asyncio.to_thread(run)
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------- авторизация
@@ -510,6 +598,7 @@ async def ask_confirm(st, tool, args):
     fut = asyncio.get_running_loop().create_future()
     st.confirms[cid] = fut
     await send(st, {"type": "confirm", "id": cid, "tool": tool, "text": describe(tool, args)})
+    asyncio.create_task(push(st, "AKKAIYN ждёт разрешения", describe(tool, args), "confirm"))
     try:
         ok = await asyncio.wait_for(fut, CONFIRM_TIMEOUT)
     except asyncio.TimeoutError:
@@ -698,11 +787,6 @@ async def build_messages(st, tools=None, scale=1.0):
 
 
 async def ask_model(st, tools):
-    user = await db.run(db.get_user, st.uid)
-    used = await db.run(db.usage_today, st.uid)
-    if user["daily_limit"] and used >= user["daily_limit"]:
-        raise LimitError(f"Твой дневной лимит исчерпан: {used} из {user['daily_limit']} запросов.",
-                         reset_in=seconds_to_midnight(), kind="daily")
     scale = st.budget_scale
     for attempt in range(4):
         msgs = await build_messages(st, tools, scale)
@@ -753,6 +837,7 @@ async def run_turn(st, text, images=None):
             calls = msg.get("tool_calls") or []
             if not calls:
                 await send(st, {"type": "assistant", "text": msg.get("content") or "Готово."})
+                asyncio.create_task(push(st, "AKKAIYN ответил", msg.get("content") or "Готово."))
                 return
             if msg.get("content"):
                 await send(st, {"type": "note", "text": msg["content"]})
@@ -849,9 +934,11 @@ PRIVACY_HTML = """<!doctype html><html lang="ru"><meta charset="utf-8"><meta nam
 <h2>Какие данные мы храним</h2><ul>
 <li>Логин и хеш пароля; при входе через Google — адрес почты и идентификатор Google-аккаунта (имя и фото не сохраняются).</li>
 <li>Историю чатов, загруженные документы, «память» помощника и настройки кабинета.</li>
-<li>Счётчик запросов за день — чтобы соблюдать лимиты.</li></ul>
+<li>Счётчик запросов за день — чтобы соблюдать лимиты.</li>
+<li>Ваш выбор по обучению модели и время, когда вы его сделали.</li></ul>
 <h2>Зачем</h2><p>Только чтобы сервис работал: вход в кабинет, продолжение разговоров, управление своим компьютером через программу AKKAIYN. Данные не продаются и не используются для рекламы.</p>
-<h2>Кто ещё видит сообщения</h2><p>Чтобы ответить, текст запроса передаётся одной из моделей ИИ: Groq, Cerebras, Google Gemini, OpenRouter или собственной модели на Hugging Face. Они обрабатывают запрос по своим правилам. Не отправляйте пароли, номера карт и другие секреты.</p>
+<h2>Обучение нашей модели</h2><p>Только с вашего согласия: при первом входе вы выбираете, можно ли использовать ваши чаты для улучшения собственной модели AKKAIYN. По умолчанию — нельзя. Решение можно изменить в любой момент в личном кабинете; после отказа новые чаты для обучения не берутся. Перед обучением из текста убираются логины, почта, ключи и другие явные личные данные. Загруженные документы, снимки экрана и данные Google-аккаунта для обучения не используются никогда.</p>
+<h2>Кто ещё видит сообщения</h2><p>Ответы даёт собственная модель AKKAIYN, размещённая на серверах Hugging Face; сторонние сервисы ИИ запросы не получают. Для поиска в интернете текст запроса передаётся поисковику. Не отправляйте пароли, номера карт и другие секреты.</p>
 <h2>Хранение и удаление</h2><p>Данные хранятся в базе Neon (PostgreSQL). Чтобы удалить аккаунт и все данные, напишите на <a href="mailto:kovid0716@gmail.com">kovid0716@gmail.com</a>.</p>
 <h2>Контакты</h2><p>Владелец сервиса: ТОО «AI NEXUS TECHNOLOGY», Петропавловск, Казахстан. <a href="mailto:kovid0716@gmail.com">kovid0716@gmail.com</a></p>
 <p><a href="/">← В AKKAIYN AI</a></p></html>"""
@@ -888,6 +975,28 @@ async def health():
 
 
 # ---------------------------------------------------------------- аккаунты
+@app.get("/api/push/key")
+async def push_key(authorization: str = Header("")):
+    await current_user(authorization)
+    return {"key": (await vapid())["public"]}
+
+
+@app.post("/api/push/subscribe")
+async def push_subscribe(data: dict = Body(...), authorization: str = Header("")):
+    user = await current_user(authorization)
+    if not str(data.get("endpoint", "")).startswith("https://") or not isinstance(data.get("keys"), dict):
+        raise HTTPException(400, "Неверная подписка")
+    await db.run(db.push_add, user["id"], {"endpoint": data["endpoint"], "keys": data["keys"]})
+    return {"ok": True}
+
+
+@app.post("/api/push/unsubscribe")
+async def push_unsubscribe(data: dict = Body(...), authorization: str = Header("")):
+    await current_user(authorization)
+    await db.run(db.push_del, str(data.get("endpoint", "")))
+    return {"ok": True}
+
+
 @app.get("/api/setup")
 async def setup_info():
     return {"needs_owner": (await db.run(db.count_owners)) == 0, "open_signup": OPEN_SIGNUP,
@@ -1009,7 +1118,17 @@ async def me(authorization: str = Header("")):
     used = await db.run(db.usage_today, user["id"])
     return {**public_user(user), "agent_key": user["agent_key"], "used_today": used,
             "google_email": (user.get("email") or "привязан") if user.get("google_sub") else "",
-            "agent_online": st.agent is not None, "provider": provider_limits()}
+            "agent_online": st.agent is not None, "provider": provider_limits(),
+            "train_consent": user.get("train_consent")}
+
+
+@app.post("/api/consent")
+async def set_consent(data: dict = Body(...), authorization: str = Header("")):
+    """Разрешает ли пользователь использовать его чаты для обучения нашей модели."""
+    user = await current_user(authorization)
+    v = 1 if data.get("train") else 0
+    await db.run(db.update_user, user["id"], train_consent=v, consent_at=time.time())
+    return {"ok": True, "train_consent": v}
 
 
 @app.post("/api/password")
@@ -1319,10 +1438,9 @@ async def ws_panel(ws: WebSocket):
                     await ws.send_json({"type": "limit", "kind": lb["kind"], "text": lb["text"], "reset_in": int(lb["until"] - time.time())})
                     continue
                 u = await db.run(db.get_user, st.uid)
-                used = await db.run(db.usage_today, st.uid)
-                if u["daily_limit"] and used >= u["daily_limit"]:
-                    await ws.send_json({"type": "limit", "kind": "daily", "reset_in": seconds_to_midnight(),
-                                        "text": f"Твой дневной лимит исчерпан: {used} из {u['daily_limit']} запросов."})
+                hit = limit_hit(await usage_info(u))
+                if hit:
+                    await ws.send_json({"type": "limit", **hit})
                     continue
                 if images and not brain.vision:
                     await ws.send_json({"type": "error", "text": "Текущая модель не умеет смотреть фото. Отправь текстом или задай LLM_MODEL со зрением."})
@@ -1339,6 +1457,7 @@ async def ws_panel(ws: WebSocket):
                         await db.run(db.cdoc_save, st.uid, st.chat_id, n, pages)
                         st.docs[n] = pages
                     model_text = text + DOC_MARK + " | ".join(docs) + " — читай через read_document/search_documents]"
+                await db.run(db.log_message, st.uid)
                 await send(st, {"type": "user", "text": text, "images": images, "docs": docs})
                 asyncio.create_task(run_turn(st, model_text, images))
             elif kind == "confirm_reply":
@@ -1400,6 +1519,8 @@ async def ws_panel(ws: WebSocket):
                     await replay(st)
                 await send(st, chats_event(st), keep=False)
                 await send_status(st)
+            elif kind == "visible":
+                ws._visible = bool(msg.get("value"))
             elif kind == "ping":
                 await ws.send_json({"type": "pong"})
     except (WebSocketDisconnect, RuntimeError):
