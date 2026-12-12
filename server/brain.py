@@ -198,7 +198,7 @@ class Provider:
             lim["at"] = time.time()
             self.limits = lim
 
-    async def chat(self, messages, tools):
+    async def chat(self, messages, tools, effort="balanced"):
         await self.ensure_model()
         clean = []
         for m in messages:
@@ -208,8 +208,12 @@ class Provider:
                 if rc and messages[len(clean)].get("_rc_by") == self.name:
                     m["reasoning_content"] = rc
             clean.append(m)
-        body = {"model": self.model, "messages": clean, "temperature": 0.3,
-                "max_tokens": getattr(self, "max_tokens", 2048)}
+        eff = effort if effort in ("fast", "balanced", "deep") else "balanced"
+        temp = {"fast": 0.2, "balanced": 0.3, "deep": 0.35}[eff]
+        default_max = {"fast": 1024, "balanced": 2048, "deep": 4096}[eff]
+        max_tok = min(default_max, getattr(self, "max_tokens", default_max)) if hasattr(self, "max_tokens") else default_max
+        body = {"model": self.model, "messages": clean, "temperature": temp,
+                "max_tokens": max_tok}
         if tools:
             body["tools"] = tools
             body["tool_choice"] = "auto"
@@ -281,61 +285,85 @@ def _or_free(m, mid):
     return mid.endswith(":free") and "tools" in (m.get("supported_parameters") or [])
 
 
+def _split_keys(raw):
+    return [k.strip() for k in str(raw or "").split(",") if k.strip()]
+
+
 def build_providers():
     env = os.environ.get
     found = {}
-    main_key = env("LLM_API_KEY") or env("GROQ_API_KEY", "")
-    if main_key:
+    main_keys = _split_keys(env("LLM_API_KEY") or env("GROQ_API_KEY", ""))
+    if main_keys:
         base = env("LLM_BASE_URL", "https://api.groq.com/openai/v1")
-        found["groq"] = Provider(
-            "Groq" if "groq" in base else "Основной", base, main_key, env("LLM_MODEL"), env("LLM_VISION"),
-            prefer=("qwen/qwen3.", "meta-llama/llama-4-maverick", "meta-llama/llama-4-scout", "openai/gpt-oss-120b",
-                    "llama-3.3-70b", "moonshotai/kimi-k2", "qwen/qwen3"),
-            vision_hints=("qwen3.", "llama-4", "vision", "-vl", "vl-"),
-            input_budget=int(env("LLM_INPUT_BUDGET", "5600")))
+        label = "Groq" if "groq" in base else "Основной"
+        found["groq"] = [
+            Provider(
+                f"{label}" if i == 0 else f"{label} #{i + 1}", base, k, env("LLM_MODEL"), env("LLM_VISION"),
+                prefer=("qwen/qwen3.", "meta-llama/llama-4-maverick", "meta-llama/llama-4-scout", "openai/gpt-oss-120b",
+                        "llama-3.3-70b", "moonshotai/kimi-k2", "qwen/qwen3"),
+                vision_hints=("qwen3.", "llama-4", "vision", "-vl", "vl-"),
+                input_budget=int(env("LLM_INPUT_BUDGET", "5600")))
+            for i, k in enumerate(main_keys)
+        ]
     if env("CEREBRAS_API_KEY"):
-        found["cerebras"] = Provider(
-            "Cerebras", env("CEREBRAS_BASE_URL", "https://api.cerebras.ai/v1"), env("CEREBRAS_API_KEY"),
-            env("CEREBRAS_MODEL"), env("CEREBRAS_VISION"),
-            prefer=("gpt-oss-120b", "qwen-3-235b", "qwen-3-32b", "llama-4-maverick", "llama-4-scout", "llama-3.3-70b",
-                    "zai-glm"),
-            vision_hints=("llama-4", "vision", "-vl"),
-            input_budget=int(env("CEREBRAS_INPUT_BUDGET", "24000")))
+        found["cerebras"] = [
+            Provider(
+                "Cerebras" if i == 0 else f"Cerebras #{i + 1}",
+                env("CEREBRAS_BASE_URL", "https://api.cerebras.ai/v1"), k,
+                env("CEREBRAS_MODEL"), env("CEREBRAS_VISION"),
+                prefer=("gpt-oss-120b", "qwen-3-235b", "qwen-3-32b", "llama-4-maverick", "llama-4-scout", "llama-3.3-70b",
+                        "zai-glm"),
+                vision_hints=("llama-4", "vision", "-vl"),
+                input_budget=int(env("CEREBRAS_INPUT_BUDGET", "24000")))
+            for i, k in enumerate(_split_keys(env("CEREBRAS_API_KEY")))
+        ]
     if env("GEMINI_API_KEY"):
-        found["gemini"] = Provider(
-            "Gemini", env("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai"),
-            env("GEMINI_API_KEY"), env("GEMINI_MODEL"), env("GEMINI_VISION", "1"),
-            prefer=("gemini-3.5-flash", "gemini-3-flash", "gemini-2.5-flash", "gemini-flash-latest"),
-            skip=("lite", "thinking", "learnlm", "gemma", "computer-use", "robotics", "deep-research", "nano",
-                  "-exp", "native"),
-            vision_hints=("gemini",),
-            input_budget=int(env("GEMINI_INPUT_BUDGET", "30000")))
+        found["gemini"] = [
+            Provider(
+                "Gemini" if i == 0 else f"Gemini #{i + 1}",
+                env("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai"),
+                k, env("GEMINI_MODEL"), env("GEMINI_VISION", "1"),
+                prefer=("gemini-3.5-flash", "gemini-3-flash", "gemini-2.5-flash", "gemini-flash-latest"),
+                skip=("lite", "thinking", "learnlm", "gemma", "computer-use", "robotics", "deep-research", "nano",
+                      "-exp", "native"),
+                vision_hints=("gemini",),
+                input_budget=int(env("GEMINI_INPUT_BUDGET", "30000")))
+            for i, k in enumerate(_split_keys(env("GEMINI_API_KEY")))
+        ]
     if env("OPENROUTER_API_KEY"):
-        found["openrouter"] = Provider(
-            "OpenRouter", env("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"), env("OPENROUTER_API_KEY"),
-            env("OPENROUTER_MODEL"), env("OPENROUTER_VISION"),
-            prefer=("qwen/qwen3", "meta-llama/llama-4-maverick", "deepseek/deepseek-chat", "openai/gpt-oss-120b",
-                    "google/gemini", "mistralai/mistral-small", "meta-llama/llama-3.3-70b"),
-            vision_hints=("llama-4", "vision", "-vl", "gemini"),
-            input_budget=int(env("OPENROUTER_INPUT_BUDGET", "16000")),
-            extra_headers={"HTTP-Referer": "https://akkaiyn-ai.onrender.com", "X-Title": "AKKAIYN AI"},
-            model_filter=None if env("OPENROUTER_MODEL") else _or_free)
+        found["openrouter"] = [
+            Provider(
+                "OpenRouter" if i == 0 else f"OpenRouter #{i + 1}",
+                env("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"), k,
+                env("OPENROUTER_MODEL"), env("OPENROUTER_VISION"),
+                prefer=("qwen/qwen3", "meta-llama/llama-4-maverick", "deepseek/deepseek-chat", "openai/gpt-oss-120b",
+                        "google/gemini", "mistralai/mistral-small", "meta-llama/llama-3.3-70b"),
+                vision_hints=("llama-4", "vision", "-vl", "gemini"),
+                input_budget=int(env("OPENROUTER_INPUT_BUDGET", "16000")),
+                extra_headers={"HTTP-Referer": "https://akkaiyn-ai.onrender.com", "X-Title": "AKKAIYN AI"},
+                model_filter=None if env("OPENROUTER_MODEL") else _or_free)
+            for i, k in enumerate(_split_keys(env("OPENROUTER_API_KEY")))
+        ]
     if env("NVIDIA_API_KEY"):
-        found["nvidia"] = Provider(
-            "NVIDIA", env("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1"), env("NVIDIA_API_KEY"),
-            env("NVIDIA_MODEL"), env("NVIDIA_VISION"),
-            prefer=("mistral-large-4", "kimi-k3", "minimax-m3", "nemotron-3.5-super-vl", "step-5", "glm-5",
-                    "meta/llama-4-maverick", "qwen/qwen3-235b", "openai/gpt-oss-120b", "moonshotai/kimi-k2",
-                    "deepseek-ai/deepseek-v3", "meta/llama-3.3-70b-instruct", "mistralai/mistral-medium"),
-            skip=("reward", "safety", "nemoguard", "retriever", "rerank", "parse", "clip", "ocdr", "paddle",
-                  "deplot", "kosmos", "fuyu", "neva", "vila", "cosmos", "esm", "genmol", "molmim", "diffdock",
-                  "nv-embed", "bge", "arctic-embed", "coder", "base", "chatqa", "translate", "detector",
-                  "flux", "wan2", "parakeet", "riva", "kumo", "pose", "proteina", "gliner", "ising"),
-            vision_hints=("llama-4", "vision", "-vl", "mistral-large-4", "minimax-m3", "step-5", "glm-5"),
-            input_budget=int(env("NVIDIA_INPUT_BUDGET", "16000")))
+        found["nvidia"] = [
+            Provider(
+                "NVIDIA" if i == 0 else f"NVIDIA #{i + 1}",
+                env("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1"), k,
+                env("NVIDIA_MODEL"), env("NVIDIA_VISION"),
+                prefer=("mistral-large-4", "kimi-k3", "minimax-m3", "nemotron-3.5-super-vl", "step-5", "glm-5",
+                        "meta/llama-4-maverick", "qwen/qwen3-235b", "openai/gpt-oss-120b", "moonshotai/kimi-k2",
+                        "deepseek-ai/deepseek-v3", "meta/llama-3.3-70b-instruct", "mistralai/mistral-medium"),
+                skip=("reward", "safety", "nemoguard", "retriever", "rerank", "parse", "clip", "ocdr", "paddle",
+                      "deplot", "kosmos", "fuyu", "neva", "vila", "cosmos", "esm", "genmol", "molmim", "diffdock",
+                      "nv-embed", "bge", "arctic-embed", "coder", "base", "chatqa", "translate", "detector",
+                      "flux", "wan2", "parakeet", "riva", "kumo", "pose", "proteina", "gliner", "ising"),
+                vision_hints=("llama-4", "vision", "-vl", "mistral-large-4", "minimax-m3", "step-5", "glm-5"),
+                input_budget=int(env("NVIDIA_INPUT_BUDGET", "16000")))
+            for i, k in enumerate(_split_keys(env("NVIDIA_API_KEY")))
+        ]
     own_url = env("OWN_LLM_URL") or "https://alex-2023-akkaiyn-ai-server.hf.space"
     if own_url:
-        # своя модель на Hugging Face Space (Qwen, llama.cpp): единственная модель AKKAIYN
+        # своя модель на Hugging Face Space (Qwen, llama.cpp): запасная или основная модель AKKAIYN
         own = Provider(
             "AKKAIYN", own_url.rstrip("/").removesuffix("/chat/completions"),
             env("OWN_LLM_KEY") or "none", env("OWN_LLM_MODEL", "own"), env("OWN_LLM_VISION", "1"),
@@ -343,11 +371,17 @@ def build_providers():
         own.client = httpx.AsyncClient(timeout=httpx.Timeout(900, connect=30))
         own.max_tokens = int(env("OWN_LLM_MAX_TOKENS", "700"))
         own.gradio = ".hf.space" in own.base and "/v1" not in own.base  # Space на ZeroGPU: через Gradio API
-        found["own"] = own
-    if env("LLM_ONLY_OWN", "1") == "1" and "own" in found:
-        return [found["own"]]  # только своя модель на Hugging Face, сторонние ИИ отключены
+        found["own"] = [own]
+    if env("LLM_ONLY_OWN", "0") == "1" and "own" in found:
+        return found["own"]
     order = [s.strip().lower() for s in env("LLM_ORDER", "groq,cerebras,gemini,nvidia,openrouter,own").split(",") if s.strip()]
-    out = [found[k] for k in order if k in found] + [p for k, p in found.items() if k not in order]
+    out = []
+    for k in order:
+        if k in found:
+            out.extend(found[k])
+    for k, lst in found.items():
+        if k not in order:
+            out.extend(lst)
     return out
 
 
@@ -408,7 +442,7 @@ class Brain:
                 p.cool(120, str(e))
         raise BrainError("Ни один провайдер ИИ сейчас недоступен.")
 
-    async def chat(self, messages, tools):
+    async def chat(self, messages, tools, effort="balanced"):
         if not self.providers:
             await self.ensure_model()
         need_vision = has_images(messages)
@@ -424,7 +458,7 @@ class Brain:
                 await p.ensure_model()
                 if need_vision and not p.vision:
                     continue
-                out = await p.chat(messages, tools)
+                out = await p.chat(messages, tools, effort=effort)
                 self.current = p
                 return out
             except LimitError as e:

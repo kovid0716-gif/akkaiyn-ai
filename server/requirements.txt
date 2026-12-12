@@ -8,3 +8,4 @@ ddgs>=9.0
 psycopg[binary]>=3.2
 pillow>=10.0
 pywebpush>=2.0
+playwright>=1.48

@@ -13,9 +13,29 @@ services:
         value: 3.12.8
       - key: AKKAIYN_TOKEN
         generateValue: true
+      - key: OPEN_SIGNUP
+        value: "1"
+      - key: BETA_DAILY_LIMIT
+        value: "30"
+      - key: LLM_ONLY_OWN
+        value: "0"
       - key: LLM_API_KEY
         sync: false
       - key: LLM_BASE_URL
         value: https://api.groq.com/openai/v1
       - key: LLM_MODEL
         value: auto
+      - key: CEREBRAS_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: MAX_CLOUD_BROWSERS
+        value: "5"
+      - key: CLOUD_BROWSER_TTL
+        value: "600"

@@ -10,6 +10,7 @@ import asyncio
 import base64
 import ctypes
 import getpass
+import hashlib
 import io
 import json
 import shutil
@@ -108,8 +109,13 @@ def resolve(path):
 
 
 # ------------------------------------------------------------------ экран
-SHOT = {"scale": 1.0, "left": 0, "top": 0}
+SHOT = {"scale": 1.0, "left": 0, "top": 0, "width": 1920, "height": 1080}
 ELEMENTS = []
+_CLIP_GEN = 0
+STREAM_ON = threading.Event()
+STREAM_FPS = 6
+_LAST_HASH = ""
+_LAST_KEYFRAME = 0.0
 
 
 def grabber():
@@ -133,19 +139,19 @@ def screen_size():
         return "неизвестно"
 
 
-def t_screenshot(a):
-    from PIL import Image
+def capture_frame(max_w=1280, quality=60, dedup=False):
+    global _LAST_HASH, _LAST_KEYFRAME
+    from PIL import Image, ImageDraw
     with grabber() as s:
         m = s.monitors[1]
         raw = s.grab(m)
     img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
     scale = 1.0
-    if img.width > 1280:
-        scale = img.width / 1280
-        img = img.resize((1280, round(img.height / scale)), Image.LANCZOS)
-    SHOT.update(scale=scale, left=m["left"], top=m["top"])
-    try:  # отметить курсор мыши, чтобы ИИ видел, где он
-        from PIL import ImageDraw
+    if img.width > max_w:
+        scale = img.width / max_w
+        img = img.resize((max_w, round(img.height / scale)), Image.BILINEAR if dedup else Image.LANCZOS)
+    SHOT.update(scale=scale, left=m["left"], top=m["top"], width=m["width"], height=m["height"])
+    try:
         cx, cy = gui().position()
         cx, cy = (cx - m["left"]) / scale, (cy - m["top"]) / scale
         if 0 <= cx < img.width and 0 <= cy < img.height:
@@ -155,10 +161,22 @@ def t_screenshot(a):
             d.line((cx, cy - 11, cx, cy + 11), fill=(255, 40, 40))
     except Exception:
         pass
+    if dedup:
+        h = hashlib.md5(img.tobytes()[::64]).hexdigest()
+        now = time.time()
+        if h == _LAST_HASH and now - _LAST_KEYFRAME < 2.5:
+            return None
+        _LAST_HASH = h
+        _LAST_KEYFRAME = now
     buf = io.BytesIO()
-    img.save(buf, "JPEG", quality=60)
-    return (f"Скриншот {img.width}x{img.height} (экран {m['width']}x{m['height']}). "
-            f"Координаты для click указывай в пикселях этого скриншота."), base64.b64encode(buf.getvalue()).decode()
+    img.save(buf, "JPEG", quality=quality)
+    return base64.b64encode(buf.getvalue()).decode(), img.width, img.height, m["width"], m["height"]
+
+
+def t_screenshot(a):
+    b64, iw, ih, mw, mh = capture_frame(max_w=1280, quality=60, dedup=False)
+    return (f"Скриншот {iw}x{ih} (экран {mw}x{mh}). "
+            f"Координаты для click указывай в пикселях этого скриншота."), b64
 
 
 def to_screen(x, y):
@@ -173,9 +191,12 @@ def t_click(a):
 
 
 def t_type(a):
+    global _CLIP_GEN
     import pyperclip
     pg = gui()
     text = str(a.get("text", ""))
+    _CLIP_GEN += 1
+    my_gen = _CLIP_GEN
     try:
         old = pyperclip.paste()
     except Exception:
@@ -186,7 +207,13 @@ def t_type(a):
     if a.get("enter"):
         pg.press("enter")
     if old is not None:
-        threading.Timer(1.0, lambda: pyperclip.copy(old)).start()
+        def _restore():
+            if _CLIP_GEN == my_gen:
+                try:
+                    pyperclip.copy(old)
+                except Exception:
+                    pass
+        threading.Timer(1.0, _restore).start()
     return f"Напечатано {len(text)} символов" + (" и нажат Enter." if a.get("enter") else ".")
 
 
@@ -449,12 +476,52 @@ def t_write(a, cfg):
     return f"Сохранено: {p}"
 
 
+def _norm_xy(a):
+    x = max(0.0, min(1.0, float(a.get("x", 0.5))))
+    y = max(0.0, min(1.0, float(a.get("y", 0.5))))
+    return round(SHOT["left"] + x * SHOT["width"]), round(SHOT["top"] + y * SHOT["height"])
+
+
+def t_pc_ui(a):
+    act = str(a.get("action", "refresh"))
+    pg = gui()
+    if act == "click":
+        x, y = _norm_xy(a)
+        pg.click(x, y, clicks=1, button="left")
+    elif act == "dblclick":
+        x, y = _norm_xy(a)
+        pg.click(x, y, clicks=2, button="left")
+    elif act == "rightclick":
+        x, y = _norm_xy(a)
+        pg.click(x, y, clicks=1, button="right")
+    elif act == "move":
+        x, y = _norm_xy(a)
+        pg.moveTo(x, y, duration=0.05)
+    elif act == "scroll":
+        if "x" in a and "y" in a:
+            pg.moveTo(*_norm_xy(a))
+        dy = int(a.get("dy", -3))
+        pg.scroll(dy * 120 if IS_WIN else dy)
+    elif act == "type":
+        t_type({"text": a.get("text", ""), "enter": bool(a.get("enter"))})
+    elif act in ("key", "hotkey"):
+        t_hotkey({"keys": a.get("keys") or a.get("key") or "enter"})
+    elif act != "refresh":
+        raise ValueError(f"Неизвестное действие pc_ui: {act}")
+    if act != "refresh":
+        time.sleep(0.12)
+    res = capture_frame(max_w=1280, quality=52, dedup=False)
+    b64 = res[0] if res else None
+    return "ok", b64
+
+
 def dispatch(tool, args, cfg):
     table = {
         "system_info": t_info, "screenshot": t_screenshot, "list_windows": t_windows, "focus_window": t_focus,
         "ui_elements": t_ui_elements, "click_element": t_click_element, "click": t_click, "type_text": t_type,
         "hotkey": t_hotkey, "scroll": t_scroll, "move_mouse": t_move, "drag": t_drag, "open": t_open, "list_dir": t_list_dir, "read_file": t_read,
         "run_command": lambda a: t_run(a, cfg), "write_file": lambda a: t_write(a, cfg),
+        "pc_ui": t_pc_ui,
     }
     if tool.startswith("browser_"):
         import browser  # браузер AKKAIYN (DevTools): открыть, прочитать, нажать, ввести
@@ -497,15 +564,57 @@ async def session(cfg):
         set_state("online", "✓ Подключено. AKKAIYN может управлять этим компьютером.")
         print("  Аварийная остановка: резко уведи мышь в левый верхний угол экрана или закрой это окно.")
         loop = asyncio.get_running_loop()
-        async for raw in ws:
-            msg = json.loads(raw)
-            if msg.get("type") != "call":
-                continue
-            tool, args = msg.get("tool"), msg.get("args") or {}
-            print(f"→ {tool} {json.dumps(args, ensure_ascii=False)[:120]}")
-            res = await loop.run_in_executor(POOL, dispatch, tool, args, cfg)
-            print(("  ✓ " if res["ok"] else "  ✕ ") + str(res["result"])[:160].replace("\n", " "))
-            await ws.send(json.dumps({"type": "result", "id": msg.get("id"), **res}))
+        stream_stop = asyncio.Event()
+
+        def _grab_live():
+            return capture_frame(max_w=1152, quality=50, dedup=True)
+
+        async def stream_loop():
+            while not stream_stop.is_set():
+                if not STREAM_ON.is_set():
+                    await asyncio.sleep(0.15)
+                    continue
+                t0 = time.monotonic()
+                try:
+                    frame = await loop.run_in_executor(POOL, _grab_live)
+                    if frame:
+                        b64, iw, ih, mw, mh = frame
+                        await ws.send(json.dumps({
+                            "type": "screen_frame",
+                            "data": b64, "w": iw, "h": ih, "screen": f"{mw}x{mh}"
+                        }))
+                except Exception:
+                    pass
+                dt = time.monotonic() - t0
+                await asyncio.sleep(max(0.05, (1.0 / max(1, min(STREAM_FPS, 10))) - dt))
+
+        stask = asyncio.create_task(stream_loop())
+        try:
+            async for raw in ws:
+                msg = json.loads(raw)
+                mtype = msg.get("type")
+                if mtype == "stream":
+                    global STREAM_FPS
+                    if msg.get("fps"):
+                        STREAM_FPS = max(1, min(int(msg["fps"]), 10))
+                    if msg.get("on"):
+                        STREAM_ON.set()
+                    else:
+                        STREAM_ON.clear()
+                    continue
+                if mtype != "call":
+                    continue
+                tool, args = msg.get("tool"), msg.get("args") or {}
+                if tool != "pc_ui":
+                    print(f"→ {tool} {json.dumps(args, ensure_ascii=False)[:120]}")
+                res = await loop.run_in_executor(POOL, dispatch, tool, args, cfg)
+                if tool != "pc_ui":
+                    print(("  ✓ " if res["ok"] else "  ✕ ") + str(res["result"])[:160].replace("\n", " "))
+                await ws.send(json.dumps({"type": "result", "id": msg.get("id"), **res}))
+        finally:
+            STREAM_ON.clear()
+            stream_stop.set()
+            stask.cancel()
 
 
 async def main(cfg=None):
