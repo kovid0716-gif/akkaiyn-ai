@@ -8,6 +8,11 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
+# libatomic1 нужна Node.js внутри Playwright ещё до установки зависимостей Chromium
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
+
 # зависимости отдельным слоем: при правке кода они не пересобираются
 COPY requirements.txt .
 RUN pip install -r requirements.txt \
