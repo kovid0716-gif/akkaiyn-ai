@@ -944,13 +944,27 @@ async def build_messages(st, tools=None, scale=1.0):
     return [system] + out
 
 
+def delta_sender(st):
+    """Показывать ответ в панели по мере генерации (не чаще ~12 раз в секунду)."""
+    last = [0.0]
+
+    async def on_delta(text):
+        now = time.monotonic()
+        if now - last[0] < 0.08:
+            return
+        last[0] = now
+        await send(st, {"type": "delta", "text": text}, keep=False)
+    return on_delta
+
+
 async def ask_model(st, tools, effort="balanced"):
     scale = st.budget_scale
+    on_delta = delta_sender(st) if st.panels else None
     for attempt in range(4):
         msgs = await build_messages(st, tools, scale)
         sent = est_tokens(msgs) + (est_tokens(tools) if tools else 0)
         try:
-            msg = await brain.chat(msgs, tools, effort=effort)
+            msg = await brain.chat(msgs, tools, effort=effort, on_delta=on_delta)
             break
         except VisionUnsupported:
             brain.vision = False

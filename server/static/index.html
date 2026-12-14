@@ -941,7 +941,17 @@ const TOOL_RU = {system_info:'Сведения о ПК', screenshot:'Скрин�
   move_mouse:'Курсор', drag:'Перетаскивание', helpers:'Мини-помощники', browser_open:'Браузер: открываю', browser_read:'Браузер: читаю страницу',
   browser_click:'Браузер: нажимаю', browser_type:'Браузер: ввожу текст', browser_scroll:'Браузер: прокрутка', browser_back:'Браузер: назад',
   browser_tabs:'Браузер: вкладки', browser_switch:'Браузер: вкладка', browser_close:'Браузер: закрываю вкладку', browser_screenshot:'Браузер: снимок'};
+let liveEl = null;   // ответ, который ещё пишется (стриминг)
+function showDelta(text){
+  if (!text) return;
+  const stick = atBottom();
+  if (!liveEl) { liveEl = addBot(''); liveEl.classList.add('live'); const a = liveEl.querySelector('.acts'); if (a) a.remove(); setTyping(false) }
+  liveEl.querySelector('.bot').innerHTML = md(text);
+  if (stick) scroll(true);
+}
+function dropLive(){ if (liveEl) { liveEl.remove(); liveEl = null } }
 function handle(e){
+  dropLive();
   switch (e.type) {
     case 'user': {
       clearEmpty(); const stick = atBottom();
@@ -1057,7 +1067,7 @@ function setStatus(s){
   last = s; busy = s.busy;
   setPc(s.agent && s.agent.online, s.agent && s.agent.host);
   $('#auto').checked = !!s.auto_approve;
-  updateSend(); setTyping(busy);
+  updateSend(); setTyping(busy && !liveEl);
   renderLimits(s);
   const u = s.usage || {};
   if (s.limit_block) showLimit(s.limit_block.kind, s.limit_block.text, s.limit_block.reset_in);
@@ -1081,10 +1091,11 @@ function connect(){
     if (e.type === 'auth_ok') { retry = 0; reportVis(); finishDesktopLogin(); pushInit().catch(() => {}); askConsent(); refreshExtCount(); setMe(e.user); $('#auth').classList.add('hidden'); $('#app').classList.remove('hidden'); return }
     if (e.type === 'chats') { chats = e.items || []; currentChat = e.current; renderChats(); return }
     if (e.type === 'replay') {
-      typingEl = null; col.innerHTML = ''; steps = {}; confirms = {}; currentChat = e.chat ?? null; renderChats();
+      typingEl = null; liveEl = null; col.innerHTML = ''; steps = {}; confirms = {}; currentChat = e.chat ?? null; renderChats();
       if (!e.events.length) showEmpty(); e.events.forEach(handle); setTyping(busy); scroll(true); return
     }
-    if (e.type === 'reset') { steps = {}; confirms = {}; showEmpty(); return }
+    if (e.type === 'delta') { showDelta(e.text); return }
+    if (e.type === 'reset') { liveEl = null; steps = {}; confirms = {}; showEmpty(); return }
     if (e.type === 'status') { setStatus(e); return }
     if (e.type === 'pong') return;
     handle(e);

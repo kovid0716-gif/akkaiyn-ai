@@ -45,17 +45,27 @@ CREATE TABLE IF NOT EXISTS chat_docs (user_id INTEGER NOT NULL, chat_id INTEGER 
 
 # ---------------------------------------------------------------- соединение
 def _connect():
-    global _sqlite, _pg
-    if PG:
-        import psycopg
-        if _pg is None or _pg.closed:
-            _pg = psycopg.connect(DATABASE_URL, autocommit=True, connect_timeout=20)
-        return _pg
+    global _sqlite
     if _sqlite is None:
         path = os.environ.get("SQLITE_PATH", os.path.join(os.path.dirname(__file__), "akkaiyn.db"))
         _sqlite = sqlite3.connect(path, check_same_thread=False)
         _sqlite.row_factory = sqlite3.Row
     return _sqlite
+
+
+def _pool():
+    """Пул соединений Postgres: запросы разных пользователей идут параллельно, а не по одному."""
+    global _pg
+    if _pg is None:
+        with _lock:
+            if _pg is None:
+                from psycopg_pool import ConnectionPool
+                _pg = ConnectionPool(
+                    DATABASE_URL, min_size=1, max_size=int(os.environ.get("DB_POOL_SIZE", "10")),
+                    kwargs={"autocommit": True, "connect_timeout": 20},
+                    max_idle=240,      # Neon закрывает простаивающие соединения — меняем их раньше
+                    max_lifetime=1800, open=True)
+    return _pg
 
 
 def _sql(q):
@@ -64,27 +74,25 @@ def _sql(q):
 
 def q(query, args=(), one=False, many=False):
     """Выполнить запрос. one=True — одна строка (dict|None), many=True — список dict."""
-    with _lock:
+    if PG:
+        import psycopg
+        from psycopg.rows import dict_row
         for attempt in range(2):
-            conn = _connect()
             try:
-                if PG:
-                    from psycopg.rows import dict_row
-                    with conn.cursor(row_factory=dict_row) as cur:
-                        cur.execute(_sql(query), args)
-                        rows = cur.fetchall() if cur.description else []
-                else:
-                    cur = conn.execute(_sql(query), args)
-                    rows = [dict(r) for r in cur.fetchall()] if cur.description else []
-                    conn.commit()
+                with _pool().connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+                    cur.execute(query, args)
+                    rows = cur.fetchall() if cur.description else []
                 break
-            except Exception as e:
-                # соединение с Neon могло закрыться после простоя — переподключаемся один раз
-                if PG and attempt == 0 and ("closed" in str(e).lower() or "terminat" in str(e).lower() or "ssl" in str(e).lower()):
-                    global _pg
-                    _pg = None
-                    continue
-                raise
+            except psycopg.OperationalError:
+                # соединение с Neon могло закрыться после простоя — пул заменит его, пробуем ещё раз
+                if attempt:
+                    raise
+    else:
+        with _lock:
+            conn = _connect()
+            cur = conn.execute(_sql(query), args)
+            rows = [dict(r) for r in cur.fetchall()] if cur.description else []
+            conn.commit()
     if one:
         return rows[0] if rows else None
     return rows if many else None

@@ -14,6 +14,7 @@
   LLM_ORDER=groq,cerebras,gemini,openrouter — свой порядок (необязательно)
 """
 import asyncio
+import json
 import os
 import re
 import time
@@ -47,6 +48,20 @@ class TooLarge(BrainError):
 
 class VisionUnsupported(Exception):
     pass
+
+
+class _StreamFailed(Exception):
+    """Потоковый запрос вернул ошибку: дальше её разбирает общий код по готовому ответу."""
+    def __init__(self, response):
+        super().__init__(response.status_code)
+        self.response = response
+
+
+def visible_text(full):
+    """Текст для показа во время стриминга: без блоков <think>, в том числе ещё не закрытого."""
+    text = THINK_RE.sub("", full)
+    i = text.find("<think>")
+    return (text[:i] if i >= 0 else text).strip()
 
 
 def parse_duration(v):
@@ -198,7 +213,59 @@ class Provider:
             lim["at"] = time.time()
             self.limits = lim
 
-    async def chat(self, messages, tools, effort="balanced"):
+    async def _stream(self, body, on_delta):
+        """Потоковый ответ (stream=True): текст отдаём в on_delta по мере генерации, вызовы инструментов собираем."""
+        async with self.client.stream("POST", f"{self.base}/chat/completions", json={**body, "stream": True},
+                                      headers=self._headers()) as r:
+            self._read_limits(r.headers)
+            if r.status_code != 200:
+                await r.aread()
+                raise _StreamFailed(r)
+            full, shown, reasoning, calls = "", "", [], {}
+            async for line in r.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(data)
+                except ValueError:
+                    continue
+                if chunk.get("error"):   # ошибка посреди потока (например, tool_use_failed у Groq)
+                    err = chunk["error"]
+                    code = err.get("code") if isinstance(err, dict) else None
+                    status = code if isinstance(code, int) and code >= 400 else 400
+                    raise _StreamFailed(httpx.Response(status, text=json.dumps(chunk, ensure_ascii=False)))
+                for ch in chunk.get("choices") or []:
+                    d = ch.get("delta") or {}
+                    rc = d.get("reasoning_content") or d.get("reasoning")
+                    if rc:
+                        reasoning.append(str(rc))
+                    if d.get("content"):
+                        full += d["content"]
+                        vis = visible_text(full)
+                        if vis != shown:
+                            shown = vis
+                            await on_delta(vis)
+                    for tc in d.get("tool_calls") or []:
+                        slot = calls.setdefault(tc.get("index", len(calls)), {"id": None, "name": "", "args": ""})
+                        if tc.get("id"):
+                            slot["id"] = tc["id"]
+                        f = tc.get("function") or {}
+                        if f.get("name"):
+                            slot["name"] += f["name"]
+                        if f.get("arguments"):
+                            slot["args"] += f["arguments"]
+        msg = {"content": full}
+        if reasoning:
+            msg["reasoning_content"] = "".join(reasoning)
+        if calls:
+            msg["tool_calls"] = [{"id": c["id"], "function": {"name": c["name"], "arguments": c["args"]}}
+                                 for _, c in sorted(calls.items()) if c["name"]]
+        return msg
+
+    async def chat(self, messages, tools, effort="balanced", on_delta=None):
         await self.ensure_model()
         clean = []
         for m in messages:
@@ -218,10 +285,17 @@ class Provider:
             body["tools"] = tools
             body["tool_choice"] = "auto"
         bad_tool_retry = False
+        stream = on_delta is not None and not getattr(self, "gradio", False)
         for attempt in range(3):
+            streamed = None
             try:
                 if getattr(self, "gradio", False):
                     r = await self._gradio_chat(body)
+                elif stream:
+                    try:
+                        streamed = await self._stream(body, on_delta)
+                    except _StreamFailed as e:
+                        r = e.response
                 else:
                     r = await self.client.post(f"{self.base}/chat/completions", json=body, headers=self._headers())
             except httpx.HTTPError as e:
@@ -229,6 +303,8 @@ class Provider:
                     await asyncio.sleep(2)
                     continue
                 raise BrainError(f"{self.name}: не ответил ({e.__class__.__name__})")
+            if streamed is not None:
+                return self._message(streamed)
             self._read_limits(r.headers)
             low = r.text.lower()
             if r.status_code == 413 or "reduce your message size" in low or "context_length_exceeded" in low \
@@ -266,18 +342,21 @@ class Provider:
                 msg = r.json()["choices"][0]["message"]
             except (ValueError, KeyError, IndexError):
                 raise BrainError(f"{self.name}: пустой ответ")
-            out = {"role": "assistant", "content": THINK_RE.sub("", msg.get("content") or "").strip()}
-            if msg.get("tool_calls") and msg.get("reasoning_content"):
-                out["_rc"] = str(msg["reasoning_content"])[:6000]
-                out["_rc_by"] = self.name
-            if msg.get("tool_calls"):
-                out["tool_calls"] = [
-                    {"id": c.get("id") or f"call_{i}_{int(time.time() * 1000)}", "type": "function",
-                     "function": {"name": c["function"]["name"], "arguments": c["function"].get("arguments") or "{}"}}
-                    for i, c in enumerate(msg["tool_calls"])
-                ]
-            return out
+            return self._message(msg)
         raise BrainError(f"{self.name}: не ответил после нескольких попыток.")
+
+    def _message(self, msg):
+        out = {"role": "assistant", "content": THINK_RE.sub("", msg.get("content") or "").strip()}
+        if msg.get("tool_calls") and msg.get("reasoning_content"):
+            out["_rc"] = str(msg["reasoning_content"])[:6000]
+            out["_rc_by"] = self.name
+        if msg.get("tool_calls"):
+            out["tool_calls"] = [
+                {"id": c.get("id") or f"call_{i}_{int(time.time() * 1000)}", "type": "function",
+                 "function": {"name": c["function"]["name"], "arguments": c["function"].get("arguments") or "{}"}}
+                for i, c in enumerate(msg["tool_calls"])
+            ]
+        return out
 
 
 def _or_free(m, mid):
@@ -442,7 +521,7 @@ class Brain:
                 p.cool(120, str(e))
         raise BrainError("Ни один провайдер ИИ сейчас недоступен.")
 
-    async def chat(self, messages, tools, effort="balanced"):
+    async def chat(self, messages, tools, effort="balanced", on_delta=None):
         if not self.providers:
             await self.ensure_model()
         need_vision = has_images(messages)
@@ -458,7 +537,7 @@ class Brain:
                 await p.ensure_model()
                 if need_vision and not p.vision:
                     continue
-                out = await p.chat(messages, tools, effort=effort)
+                out = await p.chat(messages, tools, effort=effort, on_delta=on_delta)
                 self.current = p
                 return out
             except LimitError as e:
