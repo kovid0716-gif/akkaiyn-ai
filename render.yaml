@@ -1,12 +1,12 @@
 services:
   - type: web
     name: akkaiyn-ai
-    runtime: python
+    runtime: docker
     plan: free
     region: frankfurt
     rootDir: server
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT --proxy-headers
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
